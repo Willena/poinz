@@ -73,6 +73,32 @@ paths:
                 authenticated:
                   summary: Request with header `X-Auth-Username`
                   value: {username: alice}
+  /api/config:
+    get:
+      operationId: getConfig
+      tags:
+        - client
+      summary: Runtime configuration for the web client
+      description: |
+        Returns the configuration of the server that is relevant for the web client.
+        The side panel link patterns are configured with the environment variable `SIDE_PANEL_LINK_PATTERNS` of the server (comma-separated).
+      responses:
+        '200':
+          description: The client configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientConfigDto'
+              examples:
+                configured:
+                  summary: SIDE_PANEL_LINK_PATTERNS="https://jira.example.com/browse/*"
+                  value:
+                    sidePanelLinkPatterns:
+                      - https://jira.example.com/browse/*
+                notConfigured:
+                  summary: Environment variable not set
+                  value:
+                    sidePanelLinkPatterns: []
   /api/status:
     get:
       operationId: getStatus

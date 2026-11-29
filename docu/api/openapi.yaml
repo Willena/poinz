@@ -78,6 +78,32 @@ paths:
                   summary: Request with header `X-Auth-Username`
                   value:
                     username: alice
+  /api/config:
+    get:
+      operationId: getConfig
+      tags:
+        - client
+      summary: Runtime configuration for the web client
+      description: |
+        Returns the configuration of the server that is relevant for the web client.
+        The side panel link patterns are configured with the environment variable `SIDE_PANEL_LINK_PATTERNS` of the server (comma-separated).
+      responses:
+        '200':
+          description: The client configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientConfigDto'
+              examples:
+                configured:
+                  summary: SIDE_PANEL_LINK_PATTERNS="https://jira.example.com/browse/*"
+                  value:
+                    sidePanelLinkPatterns:
+                      - https://jira.example.com/browse/*
+                notConfigured:
+                  summary: Environment variable not set
+                  value:
+                    sidePanelLinkPatterns: []
   /api/status:
     get:
       operationId: getStatus
@@ -339,6 +365,17 @@ components:
         - label
         - value
         - color
+    ClientConfigDto:
+      description: Response of "GET /api/config"
+      type: object
+      properties:
+        sidePanelLinkPatterns:
+          description: Links in story descriptions that match one of these patterns are opened in a side panel of the client instead of a new browser tab. A pattern is matched against the whole url (case-insensitive), "*" is a wildcard. E.g. "https://jira.example.com/browse/*". Empty if not configured.
+          type: array
+          items:
+            type: string
+      required:
+        - sidePanelLinkPatterns
     Email:
       description: A valid email address. Maximum 254 characters.
       type: string

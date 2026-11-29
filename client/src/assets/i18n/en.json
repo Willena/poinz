@@ -103,5 +103,9 @@
   "value": "Value",
   "label": "Label",
   "color": "Color",
-  "importFromFile": "Import stories from file"
+  "importFromFile": "Import stories from file",
+  "sidePanelTitle": "Linked page",
+  "sidePanelOpenInNewTab": "Open in new tab",
+  "sidePanelClose": "Close",
+  "sidePanelHint": "Page is blank? Some sites do not allow to be embedded. Use \"Open in new tab\"."
 }

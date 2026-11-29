@@ -4,7 +4,10 @@ import {
   SIDEBAR_ACTIONLOG,
   SIDEBAR_HELP,
   toggleBacklogSidebar,
-  toggleSidebar
+  toggleSidebar,
+  openSidePanel,
+  closeSidePanel,
+  SIDE_PANEL_PATTERNS_SET
 } from '../../src/state/actions/uiStateActions';
 import initialState from '../../src/state/initialState';
 import rootReducer from '../../src/state/rootReducer';
@@ -45,4 +48,20 @@ test('toggle sidebar', () => {
 
   modifiedState = rootReducer(modifiedState, toggleSidebar(SIDEBAR_ACTIONLOG));
   expect(modifiedState.ui.sidebar).toBeUndefined();
+});
+
+test('side panel can be opened and closed', () => {
+  let modifiedState = rootReducer(initialState(), {
+    type: SIDE_PANEL_PATTERNS_SET,
+    patterns: ['https://jira.example.com/*']
+  });
+  expect(modifiedState.ui.sidePanelLinkPatterns).toEqual(['https://jira.example.com/*']);
+  expect(modifiedState.ui.sidePanelUrl).toBeUndefined();
+
+  modifiedState = rootReducer(modifiedState, openSidePanel('https://jira.example.com/browse/A-1'));
+  expect(modifiedState.ui.sidePanelUrl).toBe('https://jira.example.com/browse/A-1');
+
+  modifiedState = rootReducer(modifiedState, closeSidePanel());
+  expect(modifiedState.ui.sidePanelUrl).toBeUndefined();
+  expect(modifiedState.ui.sidePanelLinkPatterns).toEqual(['https://jira.example.com/*']);
 });

@@ -68,6 +68,61 @@ export const StyledSidebarRight = styled.div<{$shown?: boolean}>`
   }
 `;
 
+export const StyledSidePanel = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 100%;
+  background: #fff;
+  border-left: 1px solid ${COLOR_LIGHTER_GREY};
+
+  @media ${device.desktop} {
+    width: 45%;
+    min-width: ${RIGHT_MENU_WIDTH}px;
+  }
+`;
+
+export const StyledSidePanelHeader = styled.div`
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 6px 8px;
+  background: ${COLOR_BACKGROUND_GREY};
+  border-bottom: 1px solid ${COLOR_LIGHTER_GREY};
+
+  .title {
+    flex-grow: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  a,
+  i {
+    margin-left: 12px;
+    cursor: pointer;
+    color: ${COLOR_FONT_GREY};
+    text-decoration: none;
+  }
+`;
+
+export const StyledSidePanelFrame = styled.iframe`
+  flex-grow: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+`;
+
+export const StyledSidePanelHint = styled.div`
+  flex-shrink: 0;
+  padding: 2px 8px;
+  font-size: 10px;
+  color: ${COLOR_FONT_GREY};
+  background: ${COLOR_BACKGROUND_GREY};
+  border-top: 1px solid ${COLOR_LIGHTER_GREY};
+`;
+
 export const StyledFeedbackHint = styled.div`
   position: absolute;
   border: 1px solid ${COLOR_BLUE};

@@ -3,6 +3,7 @@ import type {Express, NextFunction, Request, Response} from 'express';
 import bodyParser from 'body-parser';
 import type {
   AppStatusDto,
+  ClientConfigDto,
   ErrorMessageDto,
   RoomExportDto,
   RoomStateDto,
@@ -12,6 +13,7 @@ import type {
 import {verifyJwt} from '../auth/jwtService.js';
 import {mapAppStatusDto, mapRoomExportDto, mapRoomStateDto} from './dtoMapper.js';
 import getLogger from '../getLogger.js';
+import settings from '../settings.js';
 import type {RoomsStore} from '../types.js';
 
 const {json: jsonParser} = bodyParser;
@@ -36,6 +38,12 @@ export default function restApiFactory(app: Express, store: RoomsStore): void {
   restRouter.get('/whoami', (req, res: Response<WhoAmIDto>) => {
     res.json({
       username: req.authenticatedUser || null
+    });
+  });
+
+  restRouter.get('/config', (_req, res: Response<ClientConfigDto>) => {
+    res.json({
+      sidePanelLinkPatterns: settings.sidePanelLinkPatterns
     });
   });
 

@@ -4,8 +4,11 @@ import ReactMarkdown from 'react-markdown';
 import {visit} from 'unist-util-visit';
 import remarkGfm from 'remark-gfm';
 import type {Root} from 'hast';
+import type {MouseEvent} from 'react';
 
-import {toggleMarkdownEnabled} from '../../state/actions/uiStateActions';
+import {openSidePanel, toggleMarkdownEnabled} from '../../state/actions/uiStateActions';
+import {getSidePanelLinkPatterns} from '../../state/ui/uiSelectors';
+import {matchesSidePanelPattern} from '../../services/sidePanelLinks';
 import {useAppDispatch, useAppSelector} from '../../state/hooks';
 import {StyledStoryText, StyledStoryTextExpandButton, StyledToggleIcon} from './_styled';
 
@@ -28,6 +31,23 @@ const StoryDescription = ({
   const markdownEnabled = useAppSelector((state) => state.ui.markdownEnabled);
   const handleToggleMarkdownEnabled = () => dispatch(toggleMarkdownEnabled());
 
+  const sidePanelLinkPatterns = useAppSelector(getSidePanelLinkPatterns);
+
+  /**
+   * Links that match one of the configured patterns are opened in the side panel, all others behave like regular links.
+   * (Handled here for both rendering modes, markdown and plain text.) Clicks with modifier keys are left to the browser.
+   */
+  const handleTextClick = (event: MouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    const anchor = (event.target as HTMLElement).closest('a');
+    if (anchor && matchesSidePanelPattern(anchor.href, sidePanelLinkPatterns)) {
+      event.preventDefault();
+      dispatch(openSidePanel(anchor.href));
+    }
+  };
+
   const [textExpanded, setTextExpanded] = useState(false);
   useEffect(() => setTextExpanded(false), [storyId]); // reset expanded state to false if story id changes.
 
@@ -45,7 +65,12 @@ const StoryDescription = ({
 
   return (
     <React.Fragment>
-      <StyledStoryText $md={markdownEnabled} $scroll={scroll} data-testid="storyText">
+      <StyledStoryText
+        $md={markdownEnabled}
+        $scroll={scroll}
+        data-testid="storyText"
+        onClick={handleTextClick}
+      >
         {markdownEnabled && (
           <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeExternalLinkTarget]}>
             {descriptionString}

@@ -10,3 +10,8 @@ export const getBacklogWidth = (state: AppState): number => state.ui.backlogWidt
 export const hasApplause = (state: AppState): boolean => !!state.ui.applause;
 
 export const hasUnseenError = (state: AppState): boolean => state.ui.unseenError;
+
+export const getSidePanelUrl = (state: AppState): string | undefined => state.ui.sidePanelUrl;
+
+export const getSidePanelLinkPatterns = (state: AppState): string[] =>
+  state.ui.sidePanelLinkPatterns;

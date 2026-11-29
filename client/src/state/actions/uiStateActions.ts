@@ -6,6 +6,7 @@ import {getActiveStories} from '../stories/storiesSelectors';
 import {SET_AUTHENTICATED_USER} from '../joining/joiningReducer';
 import type {SetAuthenticatedUserAction} from '../joining/joiningReducer';
 import {getCurrentUser} from '../../services/restApi/whoAmIService';
+import {getClientConfig} from '../../services/restApi/configService';
 import type {AppThunk} from '../types';
 
 /* TYPES */
@@ -18,6 +19,9 @@ export const SIDEBAR_TOGGLED = 'SIDEBAR_TOGGLED'; // toggles the visibility of t
 export const MARKDOWN_TOGGLED = 'MARKDOWN_TOGGLED'; // toggles the rendering of the story description as markdown
 export const MATRIX_TOGGLED = 'MATRIX_TOGGLED';
 export const MATRIX_INCL_TRSH_TOGGLED = 'MATRIX_INCL_TRSH_TOGGLED'; // toggles whether trashed stories should be displayed in matrix view
+export const SIDE_PANEL_PATTERNS_SET = 'SIDE_PANEL_PATTERNS_SET'; // the url patterns (from the server config) for which links are opened in the side panel
+export const SIDE_PANEL_OPENED = 'SIDE_PANEL_OPENED'; // opens a url in the side panel
+export const SIDE_PANEL_CLOSED = 'SIDE_PANEL_CLOSED';
 
 export const SIDEBAR_HELP = 'HELP';
 export const SIDEBAR_SETTINGS = 'SETTINGS';
@@ -59,6 +63,17 @@ export interface MatrixToggledAction {
 export interface MatrixInclTrshToggledAction {
   type: typeof MATRIX_INCL_TRSH_TOGGLED;
 }
+export interface SidePanelPatternsSetAction {
+  type: typeof SIDE_PANEL_PATTERNS_SET;
+  patterns: string[];
+}
+export interface SidePanelOpenedAction {
+  type: typeof SIDE_PANEL_OPENED;
+  url: string;
+}
+export interface SidePanelClosedAction {
+  type: typeof SIDE_PANEL_CLOSED;
+}
 
 /**
  * All actions that only concern the ui state
@@ -72,7 +87,10 @@ export type UiAction =
   | SidebarToggledAction
   | MarkdownToggledAction
   | MatrixToggledAction
-  | MatrixInclTrshToggledAction;
+  | MatrixInclTrshToggledAction
+  | SidePanelPatternsSetAction
+  | SidePanelOpenedAction
+  | SidePanelClosedAction;
 
 /* ACTION CREATORS */
 
@@ -124,6 +142,29 @@ export const toggleMatrix = (): AppThunk => (dispatch, getState) => {
   dispatch({
     type: MATRIX_TOGGLED
   });
+};
+
+export const openSidePanel = (url: string): SidePanelOpenedAction => ({
+  type: SIDE_PANEL_OPENED,
+  url
+});
+export const closeSidePanel = (): SidePanelClosedAction => ({type: SIDE_PANEL_CLOSED});
+
+/**
+ * Is a thunk (can be dispatched), but can also be invoked directly with a "dispatch" function.
+ */
+export const fetchClientConfig = async (
+  dispatch: Dispatch<SidePanelPatternsSetAction>
+): Promise<void> => {
+  try {
+    const config = await getClientConfig();
+    dispatch({
+      type: SIDE_PANEL_PATTERNS_SET,
+      patterns: config.sidePanelLinkPatterns || []
+    });
+  } catch (err) {
+    console.error('Could not fetch client config', err);
+  }
 };
 
 /**

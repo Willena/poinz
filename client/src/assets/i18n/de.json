@@ -103,5 +103,9 @@
   "value": "Wert",
   "label": "Name",
   "color": "Farbe",
-  "importFromFile": "Stories aus einer Datei importieren"
+  "importFromFile": "Stories aus einer Datei importieren",
+  "sidePanelTitle": "Verlinkte Seite",
+  "sidePanelOpenInNewTab": "In neuem Tab öffnen",
+  "sidePanelClose": "Schliessen",
+  "sidePanelHint": "Seite bleibt leer? Manche Seiten erlauben das Einbetten nicht. Verwende \"In neuem Tab öffnen\"."
 }

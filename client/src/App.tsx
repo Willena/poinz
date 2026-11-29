@@ -17,7 +17,7 @@ import {useAppDispatch} from './state/hooks';
 
 import GlobalStyle from './_styled';
 import {useEffect} from 'react';
-import {fetchWhoAmI} from './state/actions/uiStateActions';
+import {fetchClientConfig, fetchWhoAmI} from './state/actions/uiStateActions';
 
 log.setLevel(appConfig.env === 'dev' ? 'debug' : 'error');
 const store = configureStore(initialState());
@@ -28,6 +28,7 @@ function AppContent() {
 
   useEffect(() => {
     fetchWhoAmI(dispatch);
+    fetchClientConfig(dispatch);
   }, [dispatch]);
 
   return (

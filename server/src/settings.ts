@@ -9,6 +9,7 @@ interface Settings {
     console: {level: string};
   };
   persistentStore: string | false;
+  sidePanelLinkPatterns: string[];
 }
 
 const settings: Settings = {
@@ -30,7 +31,14 @@ const settings: Settings = {
   // the db uri already contains username and password
   // if env variable is not set, "persistentStore" is false and in-memory store is used.
   // as of august 2020, switched from mLab to mongoDB Atlas
-  persistentStore: process.env.ATLAS_DB_URI ? process.env.ATLAS_DB_URI : false
+  persistentStore: process.env.ATLAS_DB_URI ? process.env.ATLAS_DB_URI : false,
+
+  // comma-separated list of url patterns ("*" is a wildcard), e.g. "https://jira.example.com/browse/*,https://github.com/myorg/*"
+  // Links in story descriptions that match one of the patterns are opened in a side panel (iframe) in the client.
+  sidePanelLinkPatterns: (process.env.SIDE_PANEL_LINK_PATTERNS || '')
+    .split(',')
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern.length > 0)
 };
 
 export default settings;

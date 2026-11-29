@@ -3,6 +3,7 @@
  *
  * Routes (all below "/api"):
  * - GET  /api/whoami -> {@link WhoAmIDto}
+ * - GET  /api/config -> {@link ClientConfigDto}
  * - GET  /api/status?limit&offset&onlyActive -> {@link AppStatusDto}
  * - POST /api/errorlog  body: {@link ErrorLogRequestBody} -> 200
  * - GET  /api/room/:roomId -> {@link RoomStateDto}  (or 403/404 {@link ErrorMessageDto})
@@ -12,6 +13,17 @@
  * The token is a JWT that the server issued with a "tokenIssued" event. It must belong to a user that is in the room.
  */
 import type {RoomId, RoomState, Timestamp, Uuid} from './domain.js';
+
+/**
+ * Response of "GET /api/config"
+ */
+export interface ClientConfigDto {
+  /**
+   * Links in story descriptions that match one of these patterns are opened in a side panel of the client instead of a new browser tab.
+   * A pattern is matched against the whole url (case-insensitive), "*" is a wildcard. E.g. "https://jira.example.com/browse/*". Empty if not configured.
+   */
+  sidePanelLinkPatterns: string[];
+}
 
 /**
  * Response of "GET /api/whoami"

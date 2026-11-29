@@ -11,7 +11,10 @@ import {
   MATRIX_INCL_TRSH_TOGGLED,
   SIDEBAR_ACTIONLOG,
   SIDEBAR_TOGGLED,
-  BACKLOG_WIDTH_SET
+  BACKLOG_WIDTH_SET,
+  SIDE_PANEL_PATTERNS_SET,
+  SIDE_PANEL_OPENED,
+  SIDE_PANEL_CLOSED
 } from '../actions/uiStateActions';
 import {getActiveSeasonalEasterEgg} from '../../components/common/EasterEgg';
 import type {SidebarKey} from '../actions/uiStateActions';
@@ -40,6 +43,8 @@ export interface UiState {
   markdownEnabled: boolean;
   activeEasterEgg: ActiveEasterEgg | undefined;
   matrixIncludeTrashedStories: boolean;
+  sidePanelLinkPatterns: string[]; // links matching one of these patterns are opened in the side panel
+  sidePanelUrl: string | undefined; // the url currently displayed in the side panel. undefined if the panel is closed
   pathname?: string; // set as soon as the browser location changed the first time
 }
 
@@ -53,7 +58,9 @@ export const uiInitialState: UiState = {
   newUserHintHidden: getItem(HIDE_NEW_USER_HINTS) === 'true',
   markdownEnabled: getItem(MARKDOWN_ENABLED) === 'true',
   activeEasterEgg: getActiveSeasonalEasterEgg(new Date()), // will be either a easterEgg Season Spec or undefined
-  matrixIncludeTrashedStories: false
+  matrixIncludeTrashedStories: false,
+  sidePanelLinkPatterns: [],
+  sidePanelUrl: undefined
 };
 
 persistOnStateChange(MARKDOWN_ENABLED, (state) => state.ui.markdownEnabled);
@@ -84,7 +91,7 @@ export default function uiReducer(
 
     case EVENT_ACTION_TYPES.leftRoom: {
       if (action.event.userId === ownUserId) {
-        return {...uiInitialState};
+        return {...uiInitialState, sidePanelLinkPatterns: state.sidePanelLinkPatterns};
       } else {
         return state;
       }
@@ -120,6 +127,18 @@ export default function uiReducer(
         ...state,
         backlogWidth: action.width
       };
+    }
+
+    case SIDE_PANEL_PATTERNS_SET: {
+      return {...state, sidePanelLinkPatterns: action.patterns};
+    }
+
+    case SIDE_PANEL_OPENED: {
+      return {...state, sidePanelUrl: action.url};
+    }
+
+    case SIDE_PANEL_CLOSED: {
+      return {...state, sidePanelUrl: undefined};
     }
 
     case MATRIX_TOGGLED: {
