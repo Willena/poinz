@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "dist-migrations",
+    "types": ["node"]
+  },
+  "include": ["migrations/*.ts", "migrate-util.ts", "migrate-mongo-config.ts"]
+}

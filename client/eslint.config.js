@@ -21,5 +21,17 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', {allowConstantExport: true}]
     }
+  },
+  {
+    files: ['test/**/*.{ts,tsx}'],
+    languageOptions: {
+      globals: {...globals.node, ...globals.jest}
+    }
+  },
+  {
+    files: ['viteConfig/**/*.ts', 'vite.config.ts'],
+    languageOptions: {
+      globals: globals.node
+    }
   }
 );

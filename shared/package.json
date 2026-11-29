@@ -1,0 +1,10 @@
+{
+  "name": "@poinz/shared",
+  "version": "0.20.3",
+  "description": "Poinz shared types: domain model, commands, events (websocket protocol) and REST DTOs. Types only, no runtime code.",
+  "private": true,
+  "author": "xeronimus@gmail.com",
+  "license": "MIT",
+  "type": "module",
+  "types": "./src/index.ts"
+}

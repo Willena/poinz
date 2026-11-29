@@ -1,0 +1,46 @@
+import type {JsonSchema} from 'tv4';
+import type {CommandHandler} from '../types.js';
+/**
+ * A user starts a new estimation round for a certain story.
+ * This will clear all estimations given by users for this story.
+ * This will reset any consensus that might have been achieved previously.
+ *
+ * Can only be done for the currently selected story.
+ */
+
+const schema: JsonSchema = {
+  allOf: [
+    {
+      $ref: 'command'
+    },
+    {
+      properties: {
+        payload: {
+          type: 'object',
+          properties: {
+            storyId: {
+              type: 'string',
+              format: 'uuid'
+            }
+          },
+          required: ['storyId'],
+          additionalProperties: false
+        }
+      }
+    }
+  ]
+};
+
+const newEstimationRoundCommandHandler: CommandHandler<'newEstimationRound'> = {
+  schema,
+  preCondition: (room, command) => {
+    if (room.selectedStory !== command.payload.storyId) {
+      throw new Error('Can only start a new round for currently selected story!');
+    }
+  },
+  fn: (pushEvent, _room, command) => {
+    pushEvent('newEstimationRoundStarted', command.payload);
+  }
+};
+
+export default newEstimationRoundCommandHandler;

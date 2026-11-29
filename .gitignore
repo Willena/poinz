@@ -13,6 +13,8 @@ lerna-debug.log*
 server/lib/
 
 client/dist/
+**/dist/
+**/dist-migrations/
 client/dist-ssr
 client/*.local
 
@@ -31,3 +33,4 @@ webpack-build-stats.json
 deploy/
 npm_dependencies_report.*.md
 .env
+*.tsbuildinfo

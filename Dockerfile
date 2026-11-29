@@ -6,7 +6,7 @@ COPY server/package.json /usr/src/poinz/
 COPY server/package-lock.json /usr/src/poinz/
 ENV NODE_ENV=production
 
-COPY server/src /usr/src/poinz/src
+COPY server/dist /usr/src/poinz/dist
 RUN npm install --omit=dev
 
 COPY client/dist /usr/src/poinz/public

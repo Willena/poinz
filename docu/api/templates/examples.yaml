@@ -1,0 +1,376 @@
+# Hand-written examples for the messages of the AsyncAPI document (see docu/src/generateApiSpecs.mjs).
+# All examples are validated against the generated JSON schemas (npm run api:check).
+#
+# The generator completes every example to a full message envelope:
+#   command: id (= "$cmd.<commandName>"), userId (default: alice), name, roomId (default: "$room"), payload
+#   event:   id, userId (default: alice), correlationId (= id of the example command named in "correlatedWith"), name, roomId (default: "$room"), restricted (for restricted events), payload
+# Any string value "$name" is replaced by the value of "values.name" (an id or a structure), "$cmd.<name>" by the id of the example command.
+values:
+  room: team-sprint-42
+  alice: xk3v9d2hq7wmz_a1c8nbt
+  bob: p0d-m8w2nq5zr1yv7j4ks
+  story1: a7fkq2m9zt1xvb_3ceh84
+  story2: h3t8nw0y-d5rcp6ujg1ve
+  createdAt1: 1796000000000
+  createdAt2: 1796000120000
+  token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE3OTYwMDM2MDAsInN1YiI6InAwZC1tOHcybnE1enIxeXY3ajRrcyIsImF1ZCI6InRlYW0tc3ByaW50LTQyIiwiaXNzIjoiUE9JTloiLCJpYXQiOjE3OTYwMDAwMDB9.MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY
+  csvDataUrl: data:text/csv;base64,U3VtbWFyeSxJc3N1ZSBrZXksRGVzY3JpcHRpb24KSW1wbGVtZW50IGxvZ2luLFBPSU5aLTEsQXMgYSB1c2VyIEkgY2FuIHNpZ24gaW4KRml4IGV4cG9ydCxQT0lOWi0yLAo=
+  sampleStoryDescription: "This is a sample story that we already created for you.\n\n - On the left, you can edit your stories and add new ones.\n - Below you can estimate this story by clicking on one of the cards.\n - Invite your teammates by sharing the url with them.\n\nPlease note: If a Poinz room is unused for more than two months, it will get deleted automatically!\n\nFor more information, refer to the manual https://github.com/Zuehlke/poinz/blob/master/docu/manual.md"
+  defaultCardConfig:
+    - {label: '?', value: -2, color: '#bdbfbf'}
+    - {label: '1/2', value: 0.5, color: '#667a66'}
+    - {label: '1', value: 1, color: '#839e7a'}
+    - {label: '2', value: 2, color: '#8cb876'}
+    - {label: '3', value: 3, color: '#96ba5b'}
+    - {label: '5', value: 5, color: '#b6c76b'}
+    - {label: '8', value: 8, color: '#c9c857'}
+    - {label: '13', value: 13, color: '#d9be3b'}
+    - {label: '21', value: 21, color: '#d6cda1'}
+    - {label: '34', value: 34, color: '#9fa6bd'}
+    - {label: '55', value: 55, color: '#6a80ab'}
+    - {label: BIG, value: -1, color: '#1d508f'}
+
+commands:
+  addStory:
+    - name: addStory
+      summary: Add a story with title and description
+      payload:
+        title: Login with SSO
+        description: As a user I can sign in with my company account
+  changeStory:
+    - name: changeStory
+      payload:
+        storyId: $story2
+        title: Login with SSO (OIDC)
+        description: As a user I can sign in with my company account
+  clearStoryEstimate:
+    - name: clearStoryEstimate
+      payload: {storyId: $story2}
+  deleteStory:
+    - name: deleteStory
+      summary: Delete a story that is already trashed
+      payload: {storyId: $story1}
+  giveStoryEstimate:
+    - name: giveStoryEstimate
+      summary: Estimate the currently selected story with a 5
+      payload: {storyId: $story2, value: 5}
+    - name: giveStoryEstimateWithConfidence
+      summary: Estimate with a 5 and say "I'm confident" (room must have "withConfidence" enabled)
+      payload: {storyId: $story2, value: 5, confidence: 1}
+  importStories:
+    - name: importStoriesCsv
+      summary: Import two stories from a csv file (base64 encoded data url)
+      payload: {data: $csvDataUrl}
+  joinRoom:
+    - name: joinNewUser
+      summary: First visit of a user. No userId is sent, the server generates one (see "userId" of the events).
+      withoutUserId: true
+      payload: {username: Alice, email: alice@example.com, avatar: 3}
+    - name: rejoinWithUserId
+      summary: Returning user (or reconnect). The userId is the "session" of the user.
+      payload: {username: Alice}
+    - name: joinProtectedRoomWithPassword
+      summary: Join a password-protected room with the password. The server answers with a "tokenIssued" event.
+      userId: $bob
+      payload: {username: Bob, password: secret}
+    - name: joinProtectedRoomWithToken
+      summary: Re-join a password-protected room with the token of a previous "tokenIssued" event
+      userId: $bob
+      payload: {username: Bob, token: $token}
+  kick:
+    - name: kick
+      payload: {userId: $bob}
+  leaveRoom:
+    - name: leaveRoom
+      payload: {}
+  newEstimationRound:
+    - name: newEstimationRound
+      payload: {storyId: $story2}
+  restoreStory:
+    - name: restoreStory
+      payload: {storyId: $story1}
+  reveal:
+    - name: reveal
+      payload: {storyId: $story2}
+  selectStory:
+    - name: selectStory
+      payload: {storyId: $story2}
+  setAvatar:
+    - name: setAvatar
+      payload: {avatar: 5}
+  setCardConfig:
+    - name: setCardConfig
+      summary: T-shirt sizes. The value of a card may be passed as string ("2"), the server converts it to a number.
+      payload:
+        cardConfig:
+          - {value: 1, label: S, color: '#8cb876'}
+          - {value: '2', label: M, color: '#d9be3b'}
+          - {value: 3, label: L, color: '#1d508f'}
+  setEmail:
+    - name: setEmail
+      payload: {email: alice@example.com}
+    - name: resetEmail
+      summary: An empty string removes the email
+      payload: {email: ''}
+  setPassword:
+    - name: setPassword
+      payload: {password: secret}
+    - name: clearPassword
+      summary: No password (or an empty one) removes the password protection
+      payload: {}
+  setRoomConfig:
+    - name: setRoomConfig
+      summary: Always send all three properties
+      payload:
+        autoReveal: true
+        withConfidence: true
+        issueTrackingUrl: https://jira.example.com/browse/{ISSUE}
+  setSortOrder:
+    - name: setSortOrder
+      payload: {sortOrder: [$story2, $story1]}
+  setStoryValue:
+    - name: setStoryValue
+      payload: {storyId: $story1, value: 8}
+  setUsername:
+    - name: setUsername
+      payload: {username: Alice A.}
+  settleEstimation:
+    - name: settleEstimation
+      payload: {storyId: $story2, value: 5}
+  toggleExclude:
+    - name: toggleExclude
+      payload: {userId: $bob}
+  trashStory:
+    - name: trashStory
+      payload: {storyId: $story1}
+
+events:
+  avatarSet:
+    - name: avatarSet
+      correlatedWith: setAvatar
+      payload: {avatar: 5}
+  cardConfigSet:
+    - name: cardConfigSet
+      correlatedWith: setCardConfig
+      payload:
+        cardConfig:
+          - {value: 1, label: S, color: '#8cb876'}
+          - {value: 2, label: M, color: '#d9be3b'}
+          - {value: 3, label: L, color: '#1d508f'}
+  commandRejected:
+    - name: preconditionFailed
+      summary: The command is valid, but a precondition failed (here - the story is already revealed)
+      correlatedWith: giveStoryEstimate
+      payload:
+        command:
+          id: $cmd.giveStoryEstimate
+          userId: $alice
+          roomId: $room
+          name: giveStoryEstimate
+          payload: {storyId: $story2, value: 5}
+        reason: 'Precondition Error during "giveStoryEstimate": You cannot give an estimate for a story that was revealed!'
+    - name: validationFailed
+      summary: The command does not adhere to its schema
+      correlatedWith: addStory
+      payload:
+        command:
+          id: $cmd.addStory
+          userId: $alice
+          roomId: $room
+          name: addStory
+          payload: {description: A story without a title}
+        reason: 'Command validation Error during "addStory": Missing required property: title in /payload'
+    - name: notAuthorized
+      summary: joinRoom for a password-protected room without (or with a wrong) password or token
+      correlatedWith: joinRoom
+      payload:
+        command:
+          id: $cmd.joinRoom
+          userId: $bob
+          roomId: $room
+          name: joinRoom
+          payload: {username: Bob}
+        reason: Not Authorized!
+  connectionLost:
+    - name: connectionLost
+      summary: The socket of Bob disconnected. The server issued a "leaveRoom" command with connectionLost=true on his behalf.
+      correlatedWith: leaveRoom
+      userId: $bob
+      payload: {}
+  consensusAchieved:
+    - name: allEstimatedTheSame
+      summary: Alice and Bob both estimated a 5 (preceded by "storyEstimateGiven" and "revealed")
+      correlatedWith: giveStoryEstimate
+      userId: $bob
+      payload: {storyId: $story2, value: 5}
+    - name: settled
+      summary: Settled manually after a discussion
+      correlatedWith: settleEstimation
+      payload: {storyId: $story2, value: 5, settled: true}
+  emailSet:
+    - name: emailSet
+      correlatedWith: setEmail
+      payload: {email: alice@example.com, emailHash: c160f8cc69a4f0bf2b0362752353d060}
+  excludedFromEstimations:
+    - name: excludedFromEstimations
+      correlatedWith: toggleExclude
+      payload: {userId: $bob}
+  importFailed:
+    - name: importFailed
+      correlatedWith: importStories
+      payload:
+        message: 'Could not parse to stories Error: Got errors from parsing or input got truncated...'
+  includedInEstimations:
+    - name: includedInEstimations
+      correlatedWith: toggleExclude
+      payload: {userId: $bob}
+  joinedRoom:
+    - name: newRoom
+      summary: Alice joined a room that did not exist yet (preceded by "roomCreated", followed by "usernameSet", "avatarSet", "storyAdded", "storySelected" ...)
+      correlatedWith: joinRoom
+      payload:
+        users:
+          - {id: $alice, avatar: 0, disconnected: false}
+        stories: []
+        cardConfig: $defaultCardConfig
+        autoReveal: true
+        withConfidence: false
+        passwordProtected: false
+    - name: existingRoom
+      summary: Bob joined an existing room. The event is sent to all users in the room, and contains the current room state.
+      correlatedWith: joinRoom
+      userId: $bob
+      payload:
+        users:
+          - {id: $alice, username: Alice, email: alice@example.com, emailHash: c160f8cc69a4f0bf2b0362752353d060, avatar: 3, disconnected: false, excluded: false}
+          - {id: $bob, username: Bob, avatar: 0, disconnected: false, excluded: false}
+        stories:
+          - id: $story1
+            title: Welcome to your Poinz room!
+            description: $sampleStoryDescription
+            estimations: {}
+            createdAt: $createdAt1
+          - id: $story2
+            title: Login with SSO
+            description: As a user I can sign in with my company account
+            estimations: {$alice: 5}
+            createdAt: $createdAt2
+        selectedStory: $story2
+        cardConfig: $defaultCardConfig
+        autoReveal: true
+        withConfidence: false
+        passwordProtected: false
+  kicked:
+    - name: kicked
+      summary: Alice removed Bob from the room (the "userId" of the event is the user that kicked)
+      correlatedWith: kick
+      payload: {userId: $bob}
+  leftRoom:
+    - name: leftRoom
+      correlatedWith: leaveRoom
+      userId: $bob
+      payload: {}
+  newEstimationRoundStarted:
+    - name: newEstimationRoundStarted
+      correlatedWith: newEstimationRound
+      payload: {storyId: $story2}
+  passwordCleared:
+    - name: passwordCleared
+      correlatedWith: setPassword
+      payload: {}
+  passwordSet:
+    - name: passwordSet
+      correlatedWith: setPassword
+      payload: {}
+  revealed:
+    - name: revealedAutomatically
+      summary: Everybody estimated, the room has autoReveal enabled
+      correlatedWith: giveStoryEstimate
+      userId: $bob
+      payload: {storyId: $story2, manually: false}
+    - name: revealedManually
+      correlatedWith: reveal
+      payload: {storyId: $story2, manually: true}
+  roomConfigSet:
+    - name: roomConfigSet
+      correlatedWith: setRoomConfig
+      payload:
+        autoReveal: true
+        withConfidence: true
+        issueTrackingUrl: https://jira.example.com/browse/{ISSUE}
+  roomCreated:
+    - name: roomCreated
+      correlatedWith: joinRoom
+      restricted: true
+      payload: {}
+  sortOrderSet:
+    - name: sortOrderSet
+      correlatedWith: setSortOrder
+      payload: {sortOrder: [$story2, $story1]}
+  storyAdded:
+    - name: storyAdded
+      summary: Result of an "addStory" command
+      correlatedWith: addStory
+      payload:
+        storyId: $story2
+        title: Login with SSO
+        description: As a user I can sign in with my company account
+        estimations: {}
+        createdAt: $createdAt2
+    - name: storyAddedByImport
+      summary: Result of an "importStories" command (the key is set for stories imported from csv)
+      correlatedWith: importStories
+      payload:
+        storyId: $story2
+        title: Implement login
+        description: As a user I can sign in
+        key: POINZ-1
+        estimations: {}
+        createdAt: $createdAt2
+  storyChanged:
+    - name: storyChanged
+      correlatedWith: changeStory
+      payload:
+        storyId: $story2
+        title: Login with SSO (OIDC)
+        description: As a user I can sign in with my company account
+  storyDeleted:
+    - name: storyDeleted
+      correlatedWith: deleteStory
+      payload: {storyId: $story1}
+  storyEstimateCleared:
+    - name: storyEstimateCleared
+      correlatedWith: clearStoryEstimate
+      payload: {storyId: $story2}
+  storyEstimateGiven:
+    - name: storyEstimateGiven
+      summary: Alice estimated a 5. The value is sent to all clients right away - clients hide it until the story is revealed.
+      correlatedWith: giveStoryEstimate
+      payload: {storyId: $story2, value: 5}
+  storyRestored:
+    - name: storyRestored
+      correlatedWith: restoreStory
+      payload: {storyId: $story1}
+  storySelected:
+    - name: storySelected
+      correlatedWith: selectStory
+      payload: {storyId: $story2}
+  storyTrashed:
+    - name: storyTrashed
+      correlatedWith: trashStory
+      payload: {storyId: $story1}
+  storyValueSet:
+    - name: storyValueSet
+      correlatedWith: setStoryValue
+      payload: {storyId: $story1, value: 8}
+  tokenIssued:
+    - name: tokenIssued
+      summary: Sent only to Bob, the user that joined a password-protected room
+      correlatedWith: joinRoom
+      userId: $bob
+      restricted: true
+      payload: {token: $token}
+  usernameSet:
+    - name: usernameSet
+      correlatedWith: setUsername
+      payload: {username: Alice A.}

@@ -1,19 +1,15 @@
 import {useEffect} from 'react';
-import {useSelector} from 'react-redux';
 import posthog from 'posthog-js';
 
-interface RootState {
-  users: {
-    ownUserId: string | undefined;
-  };
-}
+import {useAppSelector} from '../state/hooks';
+import {getOwnUserId} from '../state/users/usersSelectors';
 
 export function usePostHogIdentify() {
-  const userId = useSelector((state: RootState) => state.users.ownUserId);
+  const userId = useAppSelector(getOwnUserId);
 
   useEffect(() => {
     if (userId) {
       posthog.identify(userId);
     }
   }, [userId]);
-} 
+}

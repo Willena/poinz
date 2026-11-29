@@ -16,7 +16,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "format": "prettier --write \"src/**/*.[jt]s?\" \"test/**/*.[jt]s\" \"viteConfig/**/*.[jt]s\" \"./*.[jt]s\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"test/**/*.{ts,tsx}\" \"viteConfig/**/*.ts\" \"./*.{ts,js}\"",
     "test": "jest",
     "pretest": "npm run lint"
   },
@@ -50,8 +50,11 @@
     "@babel/preset-typescript": "^7.27.1",
     "@eslint/js": "^9.17.0",
     "@quickbaseoss/babel-plugin-styled-components-css-namespace": "1.0.1",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.20.7",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
+    "@types/react-test-renderer": "^18.3.2",
     "@vitejs/plugin-react": "^4.3.4",
     "babel-jest": "29.7.0",
     "eslint": "^9.17.0",
@@ -88,13 +91,13 @@
       "**/test/integration/**/*Test.[jt]s?(x)"
     ],
     "setupFilesAfterEnv": [
-      "<rootDir>/test/unit/setup.js"
+      "<rootDir>/test/unit/setup.ts"
     ],
     "transformIgnorePatterns": [
       "/node_modules/(?!nanoid).+\\.js$"
     ],
     "moduleNameMapper": {
-      "^.+\\.(css|less|scss)$": "<rootDir>/test/styleMock.js"
+      "^.+\\.(css|less|scss)$": "<rootDir>/test/styleMock.ts"
     }
   }
 }

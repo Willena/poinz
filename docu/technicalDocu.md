@@ -15,11 +15,16 @@ Checkout the [user manual](./manual.md), if you need help with Poinz features an
 
 Fork & checkout the repository then install all npm dependencies.
 
-`$ npm install`  (This will also install *client* and *server* npm dependencies)
+`$ npm install`  (This will also install *client*, *server* and *bot-sdk* npm dependencies)
 
-Start the backend
+Poinz is written in [TypeScript](https://www.typescriptlang.org/) (strict mode). The wire protocol (commands, events, domain model, REST DTOs) is defined once, type-only, in `shared/src/`
+and imported by *client*, *server* and *bot-sdk* via `import type {...} from '@poinz/shared'`.
+
+Start the backend (runs the TypeScript sources with `tsx`, restarts on changes)
 
 `$ cd server/ && npm run start:dev`
+
+(`npm run build` compiles the server to `server/dist/`, `npm start` runs the compiled output. The database migrations are compiled with `npm run build:migrations` and run with `npm run migrate`.)
 
 Serve the client in dev mode via webpack-dev-server
 
@@ -29,7 +34,7 @@ Then you can open the app at http://localhost:9000/
 
 #### Style
 
-Run ```$ npm t``` in the root directory to lint all files and run tests.
+Run ```$ npm t``` in the root directory to type-check, lint all files and run tests.
 
 #### Build
 
@@ -84,6 +89,12 @@ Example with a simple command that produces just one event:
 ![Simple example](./diagrams/sequenceCommandHandlingExample.md-1.svg)
 
 For a list of all the commands and their respective events, see the generated [command and event docu](/docu/commandAndEventDocu.md);
+
+### API specifications
+
+The wire protocol is specified as [OpenAPI](/docu/api/openapi.yaml) (REST api) and [AsyncAPI](/docu/api/asyncapi.yaml) (websocket: commands and events) documents.
+They are generated from the TypeScript types in `shared/src/` (`npm run api`, also part of `npm run docu`), and verified with `npm run api:check`.
+See [docu/api/README.md](/docu/api/README.md) for details, e.g. how to generate clients.
 
 
 ## Integration testing backend events & frontend reducing (eventActionReducer Scenario Tests)

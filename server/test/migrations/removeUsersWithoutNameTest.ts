@@ -1,0 +1,51 @@
+import uuid from '../../src/uuid.js';
+import initDb from './db.js';
+import {findRoomById, usersAsArray, throwIfBulkWriteResultInvalid} from './migrationTestUtil.js';
+import {up} from '../../migrations/20220301180047-remove-users-without-username.js';
+
+test('DBMIGRATION: remove users without a username (up)', async () => {
+  const [db, roomz] = await initDb();
+
+  const roomId = uuid();
+  const preRoom = {
+    id: roomId,
+    users: [
+      {
+        id: uuid(),
+        avatar: 0,
+        username: 'I-am-ok'
+      },
+      {
+        id: uuid(),
+        avatar: 0,
+        username: undefined
+      },
+      {
+        id: uuid(),
+        avatar: 0
+        // missing property
+      }
+    ],
+    stories: [
+      {
+        id: uuid(),
+        title: 'just some story'
+      }
+    ]
+  };
+  await roomz.insertOne(preRoom);
+
+  // migrate "up"
+  const bWriteResult = await up(db);
+  throwIfBulkWriteResultInvalid(bWriteResult);
+
+  const room = await findRoomById(roomz, roomId);
+
+  expect(Array.isArray(room.users)).toBe(true);
+
+  // only one user left in room
+  expect(usersAsArray(room).length).toBe(1);
+  expect(usersAsArray(room)[0]).toEqual(preRoom.users[0]);
+
+  expect(room.stories).toEqual(preRoom.stories); // unchanged
+});

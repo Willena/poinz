@@ -5,9 +5,8 @@ alwaysApply: true
 ---
 # Poinz rules
 
-- we are still using javascript
-- if you are working on a js file, do not create a ts file, do everything in the javascript file
-- if you are creating new files you must use typescript
+- the whole app (client, server, bot-sdk, e2e) is written in strict typescript. do not add javascript files
+- no `any`, no `@ts-ignore`. wire protocol types live in `shared/src` (type-only)
 
 - NEVER FINISH BEFORE YOU ARE NOT FINISHED, I DO NOT WANT TO HEAR "should I continue?"
 

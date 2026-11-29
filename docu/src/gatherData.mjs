@@ -31,7 +31,7 @@ async function gatherData(cmdHandlersDirPath, evtHandlersDirPath) {
  *  parse given commandHandler file with babel. pull information from AST
  */
 async function handleSingleCmdHandlerFile(filePath) {
-  const commandName = path.basename(filePath, '.js');
+  const commandName = path.basename(filePath, path.extname(filePath));
   const {result, source} = await parseFile(filePath);
 
   const cmdHandlerInfo = {
@@ -117,7 +117,7 @@ async function augmentEventsWithDescriptions(evtHandlersDirPath, eventList) {
 }
 
 async function handleSingleEvtHandlerFile(evtHandlersDirPath, evt) {
-  const filePath = path.join(evtHandlersDirPath, evt.eventName + '.js');
+  const filePath = resolveSourceFile(path.join(evtHandlersDirPath, evt.eventName));
 
   const {result} = await parseFile(filePath);
 
@@ -182,7 +182,9 @@ function getEventListFromCmdHandlers(commandHandlerInfo) {
  * @return {Promise<string[]>} list of filenames
  */
 async function getListOfCommandHandlerFiles(cmdHandlersDirPath) {
-  const {result} = await parseFile(path.join(cmdHandlersDirPath, 'commandHandlers.js'));
+  const {result} = await parseFile(
+    resolveSourceFile(path.join(cmdHandlersDirPath, 'commandHandlers'))
+  );
   const imports = [];
   babel.traverse(result, {
     ImportDeclaration: (nodePath) => {
@@ -191,7 +193,10 @@ async function getListOfCommandHandlerFiles(cmdHandlersDirPath) {
   });
 
   imports.sort();
-  return imports;
+  // imports in TypeScript sources carry a ".js" extension (NodeNext module resolution), the actual file is a ".ts" file
+  return imports.map((i) =>
+    path.basename(resolveSourceFile(path.join(cmdHandlersDirPath, i.replace(/\.js$/, ''))))
+  );
 }
 
 function getPoinzRelativePath(filePath) {
@@ -200,10 +205,27 @@ function getPoinzRelativePath(filePath) {
   return absPath.substring(absPath.lastIndexOf('poinz') + 5);
 }
 
+/**
+ * the server is written in TypeScript. Resolves a path without extension to the existing ".ts" (or legacy ".js") file.
+ */
+function resolveSourceFile(pathWithoutExtension) {
+  const candidate = ['.ts', '.js'].map((ext) => pathWithoutExtension + ext).find(fs.existsSync);
+  if (!candidate) {
+    throw new Error(`Could not find source file for ${pathWithoutExtension} (.ts or .js)`);
+  }
+  return candidate;
+}
+
 async function parseFile(filePath) {
   const source = await fs.promises.readFile(filePath, 'utf-8');
+  const parserOptions = {
+    configFile: false,
+    babelrc: false,
+    sourceType: 'module',
+    parserOpts: {plugins: ['typescript']}
+  };
   return await new Promise((resolve, reject) =>
-    babel.parse(source, (err, result) => {
+    babel.parse(source, parserOptions, (err, result) => {
       if (err) {
         reject(err);
       }

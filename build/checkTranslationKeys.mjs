@@ -58,9 +58,9 @@ const groupByKey = (fileResults) =>
   );
 
 async function getUsedKeysInAppFiles() {
-  const files = await glob('../client/app/**/*.js', {cwd: dirname});
+  const files = await glob('../client/src/**/*.{js,jsx,ts,tsx}', {cwd: dirname});
 
-  console.log(chalk.blue.bold(`Getting all used translation keys in ${files.length} js files...`));
+  console.log(chalk.blue.bold(`Getting all used translation keys in ${files.length} source files...`));
 
   const filePromises = files.map(async (fileName) => {
     const content = await fs.readFile(path.join(dirname, fileName), 'utf-8');

@@ -1,0 +1,228 @@
+# Hand-written part of docu/api/asyncapi.yaml.
+# The generator (docu/src/generateApiSpecs.mjs) adds: info.version, the messages of the channel, the messages of the operations, components.messages and components.schemas.
+# Texts of messages and schemas come from the JSDoc in shared/src/*.ts.
+asyncapi: 3.0.0
+id: urn:poinz:socketio
+info:
+  title: Poinz websocket API (Socket.IO)
+  description: |
+    Poinz is a planning poker app. Almost all communication between a client and the Poinz backend uses **one Socket.IO connection**:
+    the client sends **commands**, the server answers with **events**. (A few additional endpoints are provided as REST api, see `openapi.yaml`.)
+
+    Commands express the intent of a user ("add a story", "give an estimate"). The server validates a command and, if it is accepted, applies it to the room (the "aggregate")
+    and produces one or multiple events, which are sent to all clients in the room. If a command is not accepted, the server sends a `commandRejected` event to the sending client only.
+    This is somewhat inspired by [CQRS](https://martinfowler.com/bliki/CQRS.html) and event sourcing.
+
+    ## Socket.IO is not plain WebSocket
+
+    AsyncAPI has no Socket.IO binding. This document therefore uses protocol `ws`/`wss` for the transport and the extension `x-socketio` for the Socket.IO specifics.
+    A Socket.IO server cannot be accessed with a plain WebSocket client: the connection starts with an Engine.IO handshake (by default HTTP long-polling, then upgrade to WebSocket), messages are
+    encoded in Socket.IO packets (e.g. `42["command",{...}]`), and ping/pong, reconnection and namespaces are part of the protocol.
+    Use a Socket.IO client library: `socket.io-client` 4.x (Engine.IO protocol 4, Socket.IO protocol 5) for the server's `socket.io` 4.x.
+
+    ```js
+    import {io} from 'socket.io-client';
+
+    const socket = io('https://poinz.app'); // default namespace "/", default path "/socket.io/"
+
+    socket.on('connect', () => socket.emit('command', joinRoomCommand)); // (re-)join on every connect, see "Sessions and reconnect"
+    socket.on('event', (event) => console.log(event.name, event.payload));
+    ```
+
+    There are exactly two Socket.IO events (names) in the default namespace `/`:
+
+    | Socket.IO event | direction        | payload                            | AsyncAPI message |
+    |-----------------|------------------|------------------------------------|------------------|
+    | `command`       | client to server | one JSON object: any command       | `anyCommand`     |
+    | `event`         | server to client | one JSON object: any event         | `anyEvent`       |
+
+    The payloads are discriminated by the property `name`. Every command and every event is also available as its own message
+    (e.g. `joinRoomCommand`, `joinedRoomEvent`), which lists the produced events (`x-produces-events`) respectively the producing commands (`x-produced-by-commands`).
+    There are no acknowledgement callbacks: the result of a command is always delivered as event(s).
+
+    Operations are described from the point of view of the Poinz server (this document describes the server application):
+    `receiveCommand` = a client **sends** a command, `sendEvent` = a client **receives** an event.
+
+    ## Identity, authentication, authorization
+
+    - **Anonymous**. There are no accounts. Everybody that knows the id of a room can join it, and read and modify everything in it.
+    - **Room password**. A room can be protected with a password (command `setPassword`). To join such a room, `joinRoom` must carry either the `password` or a `token`.
+      After a successful join without token the server sends a restricted `tokenIssued` event with a JWT (valid for 60 minutes), which can be used instead of the password for subsequent joins
+      and as Bearer token for the REST api (see `openapi.yaml`). A `joinRoom` command with wrong or missing credentials is rejected with `commandRejected` (reason `Not Authorized!`).
+      Other commands are not authenticated: after a user joined a room, the `userId` is the only proof. It is not a secret.
+    - **Authenticating reverse proxy** (informational). If Poinz runs behind a proxy that authenticates users and sets a request header (default `X-Auth-Username`,
+      configurable with the environment variable `X_USERNAME_HEADER` of the server), the server takes the username from this header of the handshake request:
+      the `username` of `joinRoom` is then overridden with it, and `setUsername` with any other name is silently ignored. The same header is evaluated by the REST endpoint `GET /api/whoami`.
+      Note: the server looks the header up in the (lower-cased) header names of the handshake request; with the default name `X-Auth-Username` the lookup does not match. As of today, the header has an effect on the
+      websocket connection only if `X_USERNAME_HEADER` is set to a lower-case name (e.g. `x-auth-username`). The REST api is not affected by this.
+
+    ## Ids and the envelope
+
+    - Every command carries an `id` chosen by the client. Events produced by this command carry it as `correlationId`. Use it to match answers (including `commandRejected`) to commands.
+    - Ids (`id`, `userId`, `storyId`) are either a lowercase UUIDv4 or a **21 character nanoid with the alphabet `a-z 0-9 _ -`**. Ids with uppercase letters are rejected.
+      (With `nanoid`, use `customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz-_', 21)`. The default alphabet of `nanoid` contains uppercase letters!) This is the (non-standard) format `nanoid-or-uuid` in the schemas.
+    - `userId` must be sent with every command, **except `joinRoom`**: if it is omitted, the server generates a new user id and sends it back as `userId` of the events. The client has to store it:
+      it identifies the user in this room from now on.
+    - Events carry the `userId` of the user that is responsible for the event (the one that sent the command). Some payloads contain a second user id (e.g. `kicked`, `excludedFromEstimations`: the affected user).
+    - `roomId` allows `a-z 0-9 _ -`. The server replaces whitespaces and `%20` with `-` before validating the command. Events carry the sanitized room id.
+    - Commands are validated strictly: unknown properties are rejected. Events may get additional properties in the future, clients should ignore properties they do not know.
+
+    ## Sessions and reconnect
+
+    - A socket becomes part of a room by a successful `joinRoom` command: from then on, it receives all events of this room.
+      A socket is mapped to one user in one room (a second successful `joinRoom` on the same socket replaces the mapping).
+    - The user is **not** bound to the socket. The `userId` is the "session". After a reconnect (new socket) the client has to send `joinRoom` again with its stored `userId`
+      (and `token` or `password` if the room is protected). If the user is still in the room, it is reused (its `excluded` flag etc. is kept, `disconnected` is reset),
+      and a new `joinedRoom` event with the whole room state is sent. Send `joinRoom` on every `connect` of the socket.
+    - If a socket disconnects (browser tab closed, network lost, ...), and it was the **last** socket of that user, the server issues a `leaveRoom` command with `connectionLost=true` on behalf of the user.
+      All remaining clients in the room receive a `connectionLost` event: the user is marked as `disconnected` but stays in the room. (A user with several sockets, e.g. several tabs, is marked as disconnected only if the last one disconnects.)
+      A socket that never joined a room produces no event when it disconnects.
+    - `leaveRoom` (without `connectionLost`) removes the user from the room (`leftRoom` event). `kick` removes another user from the room (`kicked` event; the kicked user receives it as well, afterwards its sockets no longer receive events of the room).
+
+    ## Delivery of events
+
+    - All events of one command are delivered in the order they were produced. Commands for all rooms are processed sequentially by the server.
+    - An event is sent to **all sockets in the room** - including the sender. Only *restricted* events (`roomCreated`, `tokenIssued`, `commandRejected`) are sent to the socket that sent the command only.
+    - Because the sender gets all events as well, clients should not apply their own commands optimistically: apply the events (this is also true for the own `usernameSet`, `avatarSet` ... right after joining).
+    - After the socket joined, the room state can be re-fetched at any time with the REST endpoint `GET /api/room/{roomId}`.
+
+    ## Rejected commands
+
+    The server answers with a `commandRejected` event (restricted, `correlationId` = id of the command, `payload.reason` is a human readable message, `payload.command` is the rejected message as the server received it) if
+    a command cannot be processed: it does not adhere to the schema (reason starts with `Command validation Error during "<name>": `), the command is unknown, the `userId` is missing or the user is not part of the room
+    (`Given user <id> does not belong to room <roomId>`), a precondition failed (`Precondition Error during "<name>": <details>`, e.g. estimating a revealed story), credentials are wrong (`Not Authorized!`),
+    or a room does not exist (`Command "<name>" only wants to get handled for an existing room!`; only `joinRoom` can create rooms). The room is not modified in any case.
+    `commandRejected` does not follow the envelope of the other events: it has no `userId`, and `roomId` / `correlationId` are only set if the rejected command contained them.
+
+    ## Rate limit
+
+    In production (`NODE_ENV=production`) the server limits the commands to **4 per second per socket**. Clients must not send more: commands exceeding the limit are subject to being ignored (without `commandRejected`).
+
+    ## Typical flows
+
+    **Join a new room** (the room does not exist yet, no password is set on new rooms)
+    1. Client: `joinRoom` (`roomId` = chosen id, `username`, no `userId` on first visit)
+    2. Server: `roomCreated` (restricted), `joinedRoom` (room state: no stories, default cards, one user without username), `usernameSet`, `emailSet` (if an email was sent), `avatarSet`, `storyAdded` (sample story), `storySelected`
+    3. Client: remember the `userId` of the events; apply the events to the local room state.
+
+    **Join an existing room** (optionally password-protected)
+    1. Client: `joinRoom` (with `userId` if known; with `password` or `token` for a protected room)
+    2. Server: `joinedRoom` (the whole current room state, sent to all users in the room), `tokenIssued` (restricted; protected rooms, if the command carried no token), `usernameSet`, `emailSet`, `avatarSet`, `excludedFromEstimations` (if the user is excluded)
+    3. On failure: `commandRejected` with reason `Not Authorized!` to the sender only.
+
+    **Estimate a story**
+    1. Client: `selectStory` (everybody sees `storySelected`), then every user sends `giveStoryEstimate` (`storyId` must be the selected story, `value` is a `value` of one of the room's cards)
+    2. Server: `storyEstimateGiven` for every estimate (the value is sent right away, clients hide it until the story is revealed).
+    3. As soon as all users that can estimate (not excluded, not disconnected) estimated, and the room has `autoReveal` enabled (default): `revealed` (`manually=false`) and, if all estimates are equal, `consensusAchieved`.
+       Otherwise a user sends `reveal` (`revealed` with `manually=true`, and `consensusAchieved` if all estimates are equal).
+    4. If there is no consensus: `settleEstimation` (`consensusAchieved` with `settled=true`) or `newEstimationRound` (`newEstimationRoundStarted`: estimates are cleared).
+
+    **Leave**: client sends `leaveRoom` (`leftRoom`) or just disconnects (`connectionLost` for the others, see above).
+  contact:
+    name: Poinz on GitHub
+    url: https://github.com/Zuehlke/poinz
+  license:
+    name: MIT
+    url: https://github.com/Zuehlke/poinz/blob/master/LICENSE
+  externalDocs:
+    description: Generated documentation of all commands and events (from the server sources)
+    url: https://github.com/Zuehlke/poinz/blob/master/docu/commandAndEventDocu.md
+  tags:
+    - name: command
+      description: Messages sent by clients (Socket.IO event `command`)
+    - name: event
+      description: Messages sent by the server (Socket.IO event `event`)
+    - name: restricted
+      description: Events that are only sent to the socket that sent the correlating command
+defaultContentType: application/json
+x-socketio:
+  serverLibrary: socket.io
+  clientLibrary: socket.io-client 4.x
+  engineIoProtocolVersion: 4
+  socketIoProtocolVersion: 5
+  path: /socket.io/
+  namespace: /
+  transports: [polling, websocket]
+  events:
+    command:
+      direction: client-to-server
+      message: anyCommand
+    event:
+      direction: server-to-client
+      message: anyEvent
+  acknowledgements: not used
+  corsEnabled: false
+  handshakeHeaders:
+    X-Auth-Username: Username that was authenticated by a reverse proxy. Name configurable with the server's env X_USERNAME_HEADER (see info.description).
+  rateLimit:
+    commandsPerSecondPerSocket: 4
+    activeIf: NODE_ENV=production
+servers:
+  local:
+    host: localhost:3000
+    protocol: ws
+    description: A Poinz server on the developer machine (`npm run start:dev` in `server/`). The Socket.IO path is `/socket.io/`.
+  public:
+    host: '{host}'
+    protocol: wss
+    description: A deployed Poinz server. The Socket.IO path is `/socket.io/`.
+    variables:
+      host:
+        default: poinz.app
+        description: Host name of the Poinz installation
+channels:
+  defaultNamespace:
+    address: /socket.io/
+    title: Socket.IO default namespace "/"
+    description: |
+      The Engine.IO endpoint of the Socket.IO server (path `/socket.io/`), and the default Socket.IO namespace `/` that all Poinz clients use.
+      Both Socket.IO events travel over this channel: `command` (client to server) and `event` (server to client).
+      The messages are Socket.IO packets (see info.description), not raw WebSocket frames.
+    bindings:
+      ws:
+        bindingVersion: 0.1.0
+        query:
+          type: object
+          description: Query parameters of the Engine.IO handshake. Added by the Socket.IO client library.
+          properties:
+            EIO:
+              type: string
+              enum: ['4']
+              description: Engine.IO protocol version
+            transport:
+              type: string
+              enum: [websocket]
+              description: The upgrade to the WebSocket transport. A Socket.IO client starts with `polling` (plain HTTP requests to the same path) by default.
+          required: [EIO, transport]
+        headers:
+          type: object
+          description: Optional handshake headers
+          properties:
+            X-Auth-Username:
+              type: string
+              description: Username authenticated by a reverse proxy in front of Poinz. See info.description for the details (and the header name).
+    x-socketio:
+      namespace: /
+operations:
+  receiveCommand:
+    action: receive
+    title: Client sends a command
+    summary: A client emits the Socket.IO event `command` with one command object.
+    description: |
+      `socket.emit('command', command)`. The message is any of the commands, discriminated by `name`.
+      The result are one or multiple `event`s (see operation `sendEvent`) with `correlationId` = `id` of the command, or a `commandRejected` event.
+    tags:
+      - name: command
+    x-socketio:
+      event: command
+  sendEvent:
+    action: send
+    title: Client receives an event
+    summary: The server emits the Socket.IO event `event` with one event object.
+    description: |
+      `socket.on('event', (event) => ...)`. The message is any of the events, discriminated by `name`.
+      Events are sent to all sockets in the room, only restricted events (and `commandRejected`) to the socket that sent the command.
+    tags:
+      - name: event
+    x-socketio:
+      event: event

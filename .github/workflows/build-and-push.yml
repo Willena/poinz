@@ -34,6 +34,7 @@ jobs:
       - name: Run prebuild checks
         run: |
           npm run docu
+          npm run api:check
           node build/checkTranslationKeys.mjs
 
       - name: Build client
@@ -45,9 +46,19 @@ jobs:
           npm ci
           npm run build
 
-      - name: Install server dependencies
+      - name: Build server
         working-directory: server
-        run: npm ci
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build bot
+        working-directory: bot-sdk
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm run build
 
       - name: Log in to GitHub Container Registry
         if: inputs.push_image

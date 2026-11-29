@@ -1,4 +1,4 @@
-import {Provider, useDispatch} from 'react-redux';
+import {Provider} from 'react-redux';
 import log from 'loglevel';
 
 import 'purecss';
@@ -13,6 +13,7 @@ import {WithL10n} from './services/l10n';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import Main from './components/Main';
 import {usePostHogIdentify} from './hooks/usePostHogIdentify';
+import {useAppDispatch} from './state/hooks';
 
 import GlobalStyle from './_styled';
 import {useEffect} from 'react';
@@ -22,11 +23,11 @@ log.setLevel(appConfig.env === 'dev' ? 'debug' : 'error');
 const store = configureStore(initialState());
 
 function AppContent() {
-  const dispatch = useDispatch();
+  const dispatch = useAppDispatch();
   usePostHogIdentify();
 
   useEffect(() => {
-    fetchWhoAmI(dispatch)
+    fetchWhoAmI(dispatch);
   }, [dispatch]);
 
   return (

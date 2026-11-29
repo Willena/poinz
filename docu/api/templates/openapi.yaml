@@ -1,0 +1,253 @@
+# Hand-written part of docu/api/openapi.yaml.
+# The generator (docu/src/generateApiSpecs.mjs) adds: info.version, components.schemas, and takes description and default of the
+# parameters that carry "x-from-schema" from the schemas (JSDoc in shared/src/rest.ts). Texts of schemas come from the JSDoc in shared/src/*.ts.
+openapi: 3.1.0
+info:
+  title: Poinz REST API
+  summary: The (small) REST api of the Poinz backend. Most of the communication uses a websocket, see asyncapi.yaml.
+  description: |
+    Poinz is a planning poker app. The backend provides a few REST endpoints below `/api`. Almost all communication between client and server (rooms, users, stories, estimations)
+    is done with commands and events over a Socket.IO connection, which is described in `asyncapi.yaml`.
+
+    ## Authentication
+
+    - Rooms without password: no authentication. Everybody that knows the room id can read the room.
+    - Password-protected rooms (the two `/room/{roomId}` endpoints): send the JWT that the server issued with a `tokenIssued` websocket event
+      (after a successful `joinRoom` command, valid for 60 minutes, bound to the room and the user) as `Authorization: Bearer <token>`.
+      The server strips the first 7 characters of the header value (`Bearer `) and verifies the rest: signature, issuer, audience (= room id), expiry, and that the token's user (`sub`) is still in the room.
+      Anything else leads to `403`. The signing secret is generated at server startup: after a server restart all tokens are invalid.
+      The `Authorization` header is ignored for rooms without password.
+
+    ## Reverse proxy header (informational)
+
+    If Poinz is deployed behind an authenticating reverse proxy that sets a request header with the name of the authenticated user, the server picks it up.
+    The default name of the header is `X-Auth-Username`, it can be configured with the environment variable `X_USERNAME_HEADER` of the server.
+    The only REST endpoint that evaluates it is `GET /api/whoami`. The header is not enforced by any endpoint, the server relies on the proxy to remove it from external requests.
+    (For the websocket connection, see the note in `asyncapi.yaml`.)
+  contact:
+    name: Poinz on GitHub
+    url: https://github.com/Zuehlke/poinz
+  license:
+    name: MIT
+    url: https://github.com/Zuehlke/poinz/blob/master/LICENSE
+externalDocs:
+  description: Websocket api (commands and events), AsyncAPI document
+  url: https://github.com/Zuehlke/poinz/blob/master/docu/api/asyncapi.yaml
+servers:
+  - url: http://localhost:3000
+    description: A Poinz server on the developer machine
+  - url: https://{host}
+    description: A deployed Poinz server
+    variables:
+      host:
+        default: poinz.app
+        description: Host name of the Poinz installation
+tags:
+  - name: user
+    description: Information about the caller
+  - name: status
+    description: Information about the backend
+  - name: room
+    description: Read rooms
+  - name: client
+    description: Endpoints for the Poinz web client
+paths:
+  /api/whoami:
+    get:
+      operationId: getWhoAmI
+      tags: [user]
+      summary: Name of the authenticated user
+      description: |
+        Returns the name that a reverse proxy in front of Poinz provided in the request header `X-Auth-Username` (name configurable on the server, see info), or `null` if the header is not present.
+      responses:
+        '200':
+          description: The name of the user (or `null`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhoAmIDto'
+              examples:
+                anonymous:
+                  summary: No proxy header
+                  value: {username: null}
+                authenticated:
+                  summary: Request with header `X-Auth-Username`
+                  value: {username: alice}
+  /api/status:
+    get:
+      operationId: getStatus
+      tags: [status]
+      summary: Status of the backend
+      description: |
+        Returns general information about the backend and (paginated) statistics of the rooms. No room content is returned. No authentication.
+        Query parameters that cannot be parsed to a number are ignored (default values are used).
+        Note: the rooms stores treat a room as "active" if at least one of its users is not disconnected (the status of the room's "markedForDeletion" flag is not evaluated).
+        The pagination is applied first: with `onlyActive=true`, a page can contain fewer rooms than `limit`.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          x-from-schema: AppStatusQuery.limit
+          schema:
+            type: integer
+            minimum: 0
+        - name: offset
+          in: query
+          required: false
+          x-from-schema: AppStatusQuery.offset
+          schema:
+            type: integer
+            minimum: 0
+        - name: onlyActive
+          in: query
+          required: false
+          x-from-schema: AppStatusQuery.onlyActive
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: The status of the backend
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppStatusDto'
+              example:
+                rooms:
+                  - {storyCount: 3, userCount: 2, userCountDisconnected: 1, lastActivity: 1796000300000, markedForDeletion: false, created: 1796000000000}
+                roomCount: 1
+                storeInfo: InMemoryRoomsStore
+                totalRoomCount: 1
+                uptime: 3600
+  /api/errorlog:
+    post:
+      operationId: postErrorLog
+      tags: [client]
+      summary: Report a client error
+      description: |
+        The Poinz web client reports unexpected errors here, the server writes them to its log. No authentication.
+        The server always answers with `200`, also if the body is not a valid error report: bodies that do not match the schema (not exactly the two properties `type` and `error`, or content type other than `application/json`) are ignored (not logged).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorLogRequestBody'
+            example:
+              type: TypeError
+              error: Cannot read properties of undefined (reading 'users')
+      responses:
+        '200':
+          description: The error was logged (or ignored, if the body was not valid)
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: OK
+        '400':
+          description: The body is not valid JSON, or not a JSON object / array (response of the body parser, HTML)
+          content:
+            text/html:
+              schema:
+                type: string
+        '413':
+          description: The body is larger than 100kb (response of the body parser, HTML)
+          content:
+            text/html:
+              schema:
+                type: string
+  /api/room/{roomId}:
+    get:
+      operationId: getRoom
+      tags: [room]
+      summary: State of a room
+      description: |
+        Returns the client-safe state of the room (the same information as the `joinedRoom` websocket event). Used to re-synchronize a client with the backend.
+        For password-protected rooms, a valid token is required (see info).
+        The id of the room is not sanitized (whitespaces are not replaced as it is done for the websocket commands).
+      security:
+        - {}
+        - roomToken: []
+      parameters:
+        - $ref: '#/components/parameters/roomId'
+      responses:
+        '200':
+          description: The room state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomStateDto'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+  /api/export/room/{roomId}:
+    get:
+      operationId: exportRoom
+      tags: [room]
+      summary: Export the stories of a room
+      description: |
+        Returns the stories of the room (including trashed stories) with their estimations, with a limited set of properties. The Poinz web client offers this as file download.
+        The json can be imported again with the `importStories` websocket command. For password-protected rooms, a valid token is required (see info).
+      security:
+        - {}
+        - roomToken: []
+      parameters:
+        - $ref: '#/components/parameters/roomId'
+      responses:
+        '200':
+          description: The exported room
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomExportDto'
+              example:
+                roomId: team-sprint-42
+                exportedAt: 1796000600000
+                stories:
+                  - title: Login with SSO
+                    description: As a user I can sign in with my company account
+                    consensus: 5
+                    estimations:
+                      - {username: Alice, userId: xk3v9d2hq7wmz_a1c8nbt, value: 5}
+                      - {username: Bob, userId: p0d-m8w2nq5zr1yv7j4ks, value: 5}
+                  - title: Old story
+                    estimations: []
+                    trashed: true
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+components:
+  securitySchemes:
+    roomToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        The JWT that the server sent with the `tokenIssued` websocket event, as `Authorization: Bearer <token>`.
+        Only evaluated for password-protected rooms. Valid for 60 minutes, bound to the room and to a user in the room.
+  parameters:
+    roomId:
+      name: roomId
+      in: path
+      required: true
+      x-from-schema: RoomId
+      schema:
+        $ref: '#/components/schemas/RoomId'
+  responses:
+    Forbidden:
+      description: The room is password-protected, and the request has no (or an invalid, expired, foreign) token in the `Authorization` header. Also returned if the header is too short (fewer than 8 characters).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorMessageDto'
+          example:
+            message: Forbidden
+    RoomNotFound:
+      description: A room with this id does not exist (checked before the token, thus `404` is also returned for unauthenticated requests)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorMessageDto'
+          example:
+            message: room not found

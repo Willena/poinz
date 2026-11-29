@@ -1,0 +1,273 @@
+import type {JsonSchema} from 'tv4';
+import type {
+  JoinedRoomEventPayload,
+  JoinRoomCommand,
+  JoinRoomCommandPayload,
+  PristineRoom,
+  Room,
+  RoomPassword,
+  User
+} from '@poinz/shared';
+import type {CommandHandler, PushEvent} from '../types.js';
+import uuid from '../uuid.js';
+import defaultCardConfig from '../defaultCardConfig.js';
+import sampleStory from './joinRoomSampleStory.js';
+import {calcEmailHash} from './setEmail.js';
+import {modifyUser} from '../eventHandlers/roomModifiers.js';
+import {checkRoomPassword} from '../auth/roomPasswordService.js';
+import {issueJwt, verifyJwt} from '../auth/jwtService.js';
+
+/**
+ * A user joins a room.
+ *
+ * Two scenarios:  either the room exists already or the room with the given id does not exist yet.
+ *
+ * If the room does not yet exist, an additional "roomCreated" event is produced (as the first event).
+ * Produces also a "roomJoined" event (which contains the room state).
+ * Produces also events for additional properties if they are preset "usernameSet", "emailSet", "excludedFromEstimations".
+ *
+ * For password protected rooms, we will create a Json Web Token (JWT) with an expiration date of 1 hour and pass it to the one joining user via "tokenIssued" event.
+ *
+ */
+
+const schema: JsonSchema = {
+  allOf: [
+    {
+      $ref: 'command'
+    },
+    {
+      properties: {
+        payload: {
+          type: 'object',
+          properties: {
+            username: {
+              type: 'string',
+              format: 'username'
+            },
+            email: {
+              type: 'string',
+              format: 'email'
+            },
+            avatar: {
+              type: 'number'
+            },
+            password: {
+              type: 'string',
+              minLength: 0
+            },
+            token: {
+              type: 'string'
+            }
+          },
+          required: ['username'],
+          additionalProperties: false
+        }
+      }
+    }
+  ]
+};
+
+const joinRoomCommandHandler: CommandHandler<'joinRoom'> = {
+  canCreateRoom: true, // set to true -> this command is allowed to create a new room object. see commandProcessor:loadRoom() for more information
+  skipUserIdRoomCheck: true, // set to true -> will not check whether userId is part of the room. see commandProcessor:preConditions() for more information
+  schema,
+  fn: (pushEvent, room, command, userId, authenticatedUser) => {
+    if (authenticatedUser && authenticatedUser !== command.payload.username) {
+      command.payload.username = authenticatedUser;
+    }
+
+    if (isPristine(room)) {
+      joinNewRoom(pushEvent, command, userId);
+    } else {
+      joinExistingRoom(pushEvent, room, command, userId);
+    }
+  }
+};
+
+export default joinRoomCommandHandler;
+
+function isPristine(room: Room | PristineRoom): room is PristineRoom {
+  return 'pristine' in room && !!room.pristine;
+}
+
+function joinNewRoom(pushEvent: PushEvent, command: JoinRoomCommand, userId: string): void {
+  pushEvent('roomCreated', {}, true); // #242 we ignore passwords when creating new rooms on-the fly
+
+  const payloadAvatar = command.payload.avatar;
+  const avatar =
+    typeof payloadAvatar === 'number' && Number.isInteger(payloadAvatar) ? payloadAvatar : 0;
+
+  // produce a "roomJoined" event for our new room
+  // this event must contain all necessary information about the room, such that every joining user gets the current room state!
+  // since it is a new room, no stories, no selectedStory, only one (our) user
+  const joinedRoomEventPayload: JoinedRoomEventPayload = {
+    users: [
+      {
+        disconnected: false,
+        id: userId,
+        avatar
+      }
+    ],
+    stories: [],
+    selectedStory: undefined,
+    cardConfig: defaultCardConfig,
+    autoReveal: true,
+    withConfidence: false,
+    passwordProtected: false
+  };
+  pushEvent('joinedRoom', joinedRoomEventPayload);
+
+  pushEvent('usernameSet', {
+    username: command.payload.username
+  });
+
+  if (command.payload.email) {
+    pushEvent('emailSet', {
+      email: command.payload.email,
+      emailHash: calcEmailHash(command.payload.email)
+    });
+  }
+  pushEvent('avatarSet', {
+    avatar
+  });
+
+  // it's a completely new room, add our sample/placeholder story with simple instructions / quick start
+  const sampleStoryId = uuid();
+  pushEvent('storyAdded', {
+    createdAt: Date.now(),
+    storyId: sampleStoryId,
+    title: sampleStory.title,
+    description: sampleStory.description,
+    estimations: {}
+  });
+  pushEvent('storySelected', {storyId: sampleStoryId});
+}
+
+function joinExistingRoom(
+  pushEvent: PushEvent,
+  room: Room,
+  command: JoinRoomCommand,
+  userId: string
+): void {
+  if (room.password) {
+    throwIfJoinIsForbidden(room, room.password, command.payload);
+  }
+
+  // if user joins an existing room with a preset userId, the userId is handled like a "session" token.
+  // Since we do not handle any sensitive data, it is known and accepted, that with a known userId one user can hijack the "session" of
+  // another user
+  // so we do not check if another socket/userId pair is already connected/present in that room
+
+  const existingUserObject = getMatchingUserObjectFromRoom(room, command, userId);
+
+  // produce a "roomJoined" event for an existing room
+  // this event must contain all information about the room, such that every joining user gets the current room state!
+
+  let userObject: User;
+  let users: User[];
+  if (existingUserObject) {
+    userObject = existingUserObject;
+    users = modifyUser(room, userId, () => existingUserObject).users;
+  } else {
+    userObject = {
+      id: userId,
+      username: command.payload.username,
+      email: command.payload.email,
+      avatar: command.payload.avatar || 0,
+      disconnected: false,
+      excluded: false
+    };
+    users = [...room.users, userObject];
+  }
+
+  const joinedRoomEventPayload: JoinedRoomEventPayload = {
+    users,
+    stories: [...room.stories],
+    selectedStory: room.selectedStory,
+    cardConfig: room.cardConfig ? room.cardConfig : defaultCardConfig,
+    // rooms might lack these flags, but we pass them on as they are (cast, since the shared payload type requires booleans)
+    autoReveal: room.autoReveal as boolean,
+    withConfidence: room.withConfidence as boolean,
+    issueTrackingUrl: room.issueTrackingUrl,
+    passwordProtected: !!room.password
+  };
+
+  pushEvent('joinedRoom', joinedRoomEventPayload);
+
+  if (room.password && !command.payload.token) {
+    // for pw-protected rooms: if the joinCommand did not yet contain a token, then issue a new token
+    pushEvent('tokenIssued', {token: issueJwt(userId, room.id)}, true);
+  }
+
+  pushEvent('usernameSet', {
+    username: userObject.username
+  });
+
+  if (userObject.email) {
+    pushEvent('emailSet', {
+      email: userObject.email,
+      emailHash: calcEmailHash(userObject.email)
+    });
+  }
+
+  pushEvent('avatarSet', {
+    avatar: userObject.avatar
+  });
+
+  if (userObject.excluded) {
+    pushEvent('excludedFromEstimations', {userId: userObject.id});
+  }
+}
+
+function throwIfJoinIsForbidden(
+  room: Room,
+  roomPassword: RoomPassword,
+  cmdPayload: JoinRoomCommandPayload
+): void {
+  if (cmdPayload.password) {
+    const pwMatch = checkRoomPassword(cmdPayload.password, roomPassword.hash, roomPassword.salt);
+    if (!pwMatch) {
+      throw new Error('Not Authorized!');
+    }
+  } else if (cmdPayload.token) {
+    const tokenPayload = verifyJwt(cmdPayload.token, room.id);
+    if (!tokenPayload) {
+      throw new Error('Not Authorized!');
+    }
+  } else {
+    throw new Error('Not Authorized!');
+  }
+}
+
+/**
+ *  maybe user already exists in room (clients can reconnect with their userId)
+ */
+function getMatchingUserObjectFromRoom(
+  room: Room,
+  command: JoinRoomCommand,
+  userId: string
+): User | undefined {
+  const matchingExistingUser = room.users.find((usr) => usr.id === userId);
+
+  if (matchingExistingUser) {
+    // use the already matching user (re-use already existing state like "excluded" flag etc.)
+    // values from command payload take precedence.
+
+    matchingExistingUser.username = command.payload.username;
+
+    if (command.payload.email) {
+      matchingExistingUser.email = command.payload.email;
+    }
+
+    const payloadAvatar = command.payload.avatar;
+    if (typeof payloadAvatar === 'number' && Number.isInteger(payloadAvatar)) {
+      matchingExistingUser.avatar = payloadAvatar;
+    }
+
+    matchingExistingUser.disconnected = false;
+
+    return matchingExistingUser;
+  }
+
+  return undefined;
+}

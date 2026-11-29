@@ -1,5 +1,5 @@
 export interface RoomEvent {
-  roomId: string;
+  roomId: string | undefined;
 }
 
 export interface RoomSettingsChangedEvent extends RoomEvent {
@@ -11,7 +11,7 @@ export interface StoryEvent extends RoomEvent {
   storyId: string;
 }
 
-export interface StoryCreatedEvent extends StoryEvent {
+export interface StoryCreatedEvent extends RoomEvent {
   hasDescription: boolean;
   descriptionLength: number;
 }
