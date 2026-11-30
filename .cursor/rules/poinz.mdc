@@ -5,7 +5,7 @@ alwaysApply: true
 ---
 # Poinz rules
 
-- the whole app (client, server, bot-sdk, e2e) is written in strict typescript. do not add javascript files
+- the whole app (client, server, bot-sdk, jira-bot, e2e) is written in strict typescript. do not add javascript files
 - no `any`, no `@ts-ignore`. wire protocol types live in `shared/src` (type-only)
 
 - NEVER FINISH BEFORE YOU ARE NOT FINISHED, I DO NOT WANT TO HEAR "should I continue?"

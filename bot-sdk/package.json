@@ -1,7 +1,7 @@
 {
-  "name": "poinz-sdk",
+  "name": "@poinz/bot-sdk",
   "version": "0.20.3",
-  "description": "Distributed Planning Poker",
+  "description": "SDK to build bots for Poinz: connects to a room via websocket, keeps the room state and dispatches events and \"command tickets\".",
   "private": true,
   "author": "xeronimus@gmail.com",
   "license": "MIT",
@@ -11,26 +11,32 @@
     "url": "https://github.com/Zuehlke/poinz.git"
   },
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "format": "prettier --write \"src/**/*.ts\" \"./*.ts\"",
-    "start": "node dist/jirabot.js",
-    "start:dev": "tsx src/jirabot.ts"
+    "format": "prettier --write \"src/**/*.ts\" \"./*.ts\""
   },
   "dependencies": {
-    "jira-client": "^8.2.2",
     "socket.io-client": "4.7.2",
     "uuid": "^13.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
-    "@types/jira-client": "^7.1.9",
     "@types/node": "^22.20.7",
     "eslint": "^9.17.0",
     "globals": "^15.14.0",
-    "tsx": "^4.19.0",
     "typescript": "~5.6.2",
     "typescript-eslint": "^8.18.2"
   },

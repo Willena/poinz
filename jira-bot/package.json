@@ -1,0 +1,39 @@
+{
+  "name": "poinz-jira-bot",
+  "version": "0.20.3",
+  "description": "Poinz bot that loads Jira issues as stories and pushes estimates back to Jira",
+  "private": true,
+  "author": "xeronimus@gmail.com",
+  "license": "MIT",
+  "homepage": "https://github.com/Zuehlke/poinz",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Zuehlke/poinz.git"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.ts\" \"./*.ts\"",
+    "start": "node dist/jirabot.js",
+    "start:dev": "tsx src/jirabot.ts"
+  },
+  "dependencies": {
+    "@poinz/bot-sdk": "file:../bot-sdk",
+    "jira-client": "^8.2.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/jira-client": "^7.1.9",
+    "@types/node": "^22.20.7",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.6.2",
+    "typescript-eslint": "^8.18.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

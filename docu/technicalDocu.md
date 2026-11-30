@@ -15,10 +15,10 @@ Checkout the [user manual](./manual.md), if you need help with Poinz features an
 
 Fork & checkout the repository then install all npm dependencies.
 
-`$ npm install`  (This will also install *client*, *server* and *bot-sdk* npm dependencies)
+`$ npm install`  (This will also install *client*, *server*, *bot-sdk* and *jira-bot* npm dependencies)
 
 Poinz is written in [TypeScript](https://www.typescriptlang.org/) (strict mode). The wire protocol (commands, events, domain model, REST DTOs) is defined once, type-only, in `shared/src/`
-and imported by *client*, *server* and *bot-sdk* via `import type {...} from '@poinz/shared'`.
+and imported by *client*, *server*, *bot-sdk* and *jira-bot* via `import type {...} from '@poinz/shared'`.
 
 Start the backend (runs the TypeScript sources with `tsx`, restarts on changes)
 
@@ -31,6 +31,12 @@ Serve the client in dev mode via webpack-dev-server
 `$ cd client/ && npm start`
 
 Then you can open the app at http://localhost:9000/
+
+#### Bots
+
+`bot-sdk/` (`@poinz/bot-sdk`) is the SDK for building bots: subclass `PoinzBot`, override `handleEvent` / `handleCommand`.
+`jira-bot/` is a bot built on that SDK (loads Jira issues as stories, pushes estimates back to Jira) and is shipped as docker image `poinz-jira-bot`.
+It resolves the SDK via `"@poinz/bot-sdk": "file:../bot-sdk"`, so build the SDK first (`cd bot-sdk && npm run build`) before running `jira-bot` (`npm run start:dev`).
 
 #### Style
 

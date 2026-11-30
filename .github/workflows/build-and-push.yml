@@ -52,8 +52,16 @@ jobs:
           npm ci
           npm run build
 
-      - name: Build bot
+      - name: Build bot sdk
         working-directory: bot-sdk
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm run build
+
+      - name: Build jira bot
+        working-directory: jira-bot
         run: |
           npm ci
           npm run typecheck
@@ -111,8 +119,7 @@ jobs:
           fi
 
           echo "Building docker image for commit ${{ steps.git-info.outputs.hash }} on branch ${{ steps.git-info.outputs.branch }}"
-          cd bot-sdk
-          docker build $TAGS_ARG --network=host .
+          docker build $TAGS_ARG --network=host -f jira-bot/Dockerfile .
 
       - name: Push Docker image
         if: inputs.push_image

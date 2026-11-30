@@ -7,7 +7,7 @@ import type {
   StoryAddedEventPayload
 } from '@poinz/shared';
 
-import {PoinzBot, getStoryId} from './bot.js';
+import {PoinzBot, getStoryId} from '@poinz/bot-sdk';
 
 const JIRA_BOT_USER_ID = '58089a08-cab8-4324-a173-83491d39734a';
 const JIRA_BOT_USER_NAME = 'JiraBot';
