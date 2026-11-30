@@ -1,11 +1,7 @@
 import JiraClient from 'jira-client';
 import * as path from 'node:path';
 import fs from 'node:fs';
-import type {
-  AnyPoinzEvent,
-  ConsensusAchievedEventPayload,
-  StoryAddedEventPayload
-} from '@poinz/shared';
+import type {AnyPoinzEvent, ConsensusAchievedEventPayload} from '@poinz/shared';
 
 import {PoinzBot, getStoryId} from '@poinz/bot-sdk';
 
@@ -71,25 +67,38 @@ class JiraPoinzBot extends PoinzBot<JiraBotOptions> {
       apiVersion: jiraBotOptions.jira.apiVersion,
       strictSSL: jiraBotOptions.jira.strictSSL
     });
+
+    this.registerCommands();
   }
 
-  override async handleCommand(command: string, _story: StoryAddedEventPayload): Promise<void> {
-    const [cmd, ...args] = command.split(' ');
-
-    if (cmd === 'loadIssue' || cmd === 'li') {
-      for (const issueId of args) {
-        const issue = (await this.jira.findIssue(issueId)) as JiraIssue;
-        this.createTicketFromJiraIssue(issue);
+  private registerCommands(): void {
+    this.registerCommand({
+      name: 'loadIssue',
+      aliases: ['li'],
+      description: 'Load one or more Jira issues as stories',
+      args: {
+        issueIds: {type: 'string', variadic: true, required: true, description: 'Jira issue keys'}
+      },
+      handler: async ({args}) => {
+        for (const issueId of args.issueIds) {
+          const issue = (await this.jira.findIssue(issueId)) as JiraIssue;
+          this.createTicketFromJiraIssue(issue);
+        }
       }
-    }
+    });
 
-    if (cmd === 'loadJQL' || cmd === 'lj') {
-      const jql = command.slice(cmd.length);
-      const results = await this.jira.searchJira(jql);
-      for (const issue of results.issues as JiraIssue[]) {
-        this.createTicketFromJiraIssue(issue);
+    this.registerCommand({
+      name: 'loadJQL',
+      aliases: ['lj'],
+      description: 'Load all Jira issues matching a JQL query as stories',
+      args: {jql: {type: 'text', required: true, description: 'The JQL query'}},
+      handler: async ({args}) => {
+        const results = await this.jira.searchJira(args.jql);
+        for (const issue of results.issues as JiraIssue[]) {
+          this.createTicketFromJiraIssue(issue);
+        }
       }
-    }
+    });
   }
 
   createTicketFromJiraIssue(issue: JiraIssue): void {

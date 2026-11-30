@@ -14,6 +14,9 @@ import type {
   Story,
   StoryAddedEventPayload
 } from '@poinz/shared';
+import {CommandArgumentError} from './argParser.js';
+import {CommandRegistry, formatCommandHelp, formatCommandList} from './commandRegistry.js';
+import type {ArgSpecs, CommandDefinition, OptionSpecs} from './commandTypes.js';
 
 export interface PoinzBotOptions<C extends object = Record<string, unknown>> {
   userId?: string;
@@ -49,6 +52,7 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
   roomState: BotRoomState | null;
   config: C;
   lastEventTime: Date | null;
+  private readonly commands = new CommandRegistry();
 
   constructor(serverUrl: string, roomId: string, options: PoinzBotOptions<C> = {}) {
     this.serverUrl = serverUrl;
@@ -61,6 +65,54 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
     this.roomState = null;
     this.config = options.config || ({} as C);
     this.lastEventTime = null;
+
+    this.registerBuiltInCommands();
+  }
+
+  /**
+   * Registers a command that can be triggered by adding a story with the title `/name arguments...`.
+   * The arguments are parsed according to the declaration and passed to the handler.
+   *
+   * @example
+   * bot.registerCommand({
+   *   name: 'loadIssue',
+   *   aliases: ['li'],
+   *   args: {issueIds: {type: 'string', variadic: true, required: true}},
+   *   options: {limit: {type: 'number', alias: 'l', default: 10}},
+   *   handler: async ({args, options}) => { ... }
+   * });
+   */
+  registerCommand<
+    const A extends ArgSpecs = Record<string, never>,
+    const O extends OptionSpecs = Record<string, never>
+  >(definition: CommandDefinition<A, O, C>): void {
+    this.commands.register(definition);
+  }
+
+  private registerBuiltInCommands(): void {
+    this.registerCommand({
+      name: 'ping',
+      description: 'Check whether the bot is alive',
+      handler: () => 'Pong!'
+    });
+
+    this.registerCommand({
+      name: 'help',
+      aliases: ['h'],
+      description: 'List the available commands, or show the details of one command',
+      args: {command: {type: 'string', description: 'Name of a command'}},
+      handler: ({args}) => {
+        if (!args.command) {
+          return formatCommandList(this.commands.list());
+        }
+        const name = args.command.replace(/^\//, '');
+        const command = this.commands.find(name);
+        if (!command) {
+          throw new CommandArgumentError(`Unknown command "${name}"`);
+        }
+        return formatCommandHelp(command);
+      }
+    });
   }
 
   async connect(): Promise<JoinedRoomEventPayload> {
@@ -122,7 +174,7 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
         break;
       case 'storyAdded':
         this.getRoomState().stories.push(event.payload);
-        this.checkCommandTicket(event.payload);
+        this.checkCommandTicket(event.payload).catch(console.error);
         break;
       case 'storyDeleted':
         this.getRoomState().stories = this.getRoomState().stories.filter(
@@ -156,43 +208,45 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
   // }
 
   async checkCommandTicket(story: PoinzEvent<'storyAdded'>['payload']): Promise<void> {
-    if (story.title.trim().startsWith('/')) {
-      const command = story.title.trim().slice(1);
+    if (!story.title.trim().startsWith('/')) {
+      return;
+    }
+
+    const command = story.title.trim().slice(1);
+    console.log(`Received command ${command} for story ${story.storyId}`);
+    this.sendCommand('changeStory', {
+      storyId: story.storyId,
+      title: `bot(processing): /${command}`,
+      description: ''
+    });
+
+    let result: string | void;
+    try {
+      result = await this.commands.execute(command, story, this as PoinzBot<object>);
+    } catch (error) {
+      const isUserError = error instanceof CommandArgumentError;
+      if (!isUserError) {
+        console.error(`Command ${command} failed`, error);
+      }
       this.sendCommand('changeStory', {
         storyId: story.storyId,
-        title: `bot(processing): /${command}`,
-        description: ''
+        title: `bot(error): /${command}`,
+        description: error instanceof Error ? error.message : String(error)
       });
-
-      const result = await this.onCommand(command, story);
-
-      if (result) {
-        this.sendCommand('changeStory', {
-          storyId: story.storyId,
-          title: `bot(result): ${command}`,
-          description: result
-        });
-      } else {
-        this.sendCommand('trashStory', {storyId: story.storyId});
-        this.sendCommand('deleteStory', {storyId: story.storyId});
-      }
-    }
-  }
-
-  async onCommand(command: string, story: StoryAddedEventPayload): Promise<string | void> {
-    console.log(`Received command ${command} for story ${story.storyId}`);
-    if (command === 'ping') {
-      return 'Pong!';
+      return;
     }
 
-    return await this.handleCommand(command, story);
+    if (result) {
+      this.sendCommand('changeStory', {
+        storyId: story.storyId,
+        title: `bot(result): ${command}`,
+        description: result
+      });
+    } else {
+      this.sendCommand('trashStory', {storyId: story.storyId});
+      this.sendCommand('deleteStory', {storyId: story.storyId});
+    }
   }
-
-  /**
-   * Override to handle "command tickets": stories whose title starts with a slash.
-   * Return a string to display it as result in the story. Return nothing to have the story trashed and deleted.
-   */
-  async handleCommand(_command: string, _story: StoryAddedEventPayload): Promise<string | void> {}
 
   /**
    * Override to handle events that were received from the server
