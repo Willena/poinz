@@ -27,7 +27,7 @@ function AppContent() {
   usePostHogIdentify();
 
   useEffect(() => {
-    fetchWhoAmI(dispatch);
+    dispatch(fetchWhoAmI());
     fetchClientConfig(dispatch);
   }, [dispatch]);
 

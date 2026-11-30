@@ -4,7 +4,8 @@ import {trackMatrixViewToggled} from '../../services/tracking';
 import {getRoomId} from '../room/roomSelectors';
 import {getActiveStories} from '../stories/storiesSelectors';
 import {SET_AUTHENTICATED_USER} from '../joining/joiningReducer';
-import type {SetAuthenticatedUserAction} from '../joining/joiningReducer';
+import {getJoinRoomId} from '../joining/joiningSelectors';
+import {joinIfReady} from './commandActions';
 import {getCurrentUser} from '../../services/restApi/whoAmIService';
 import {getClientConfig} from '../../services/restApi/configService';
 import type {AppThunk} from '../types';
@@ -170,18 +171,23 @@ export const fetchClientConfig = async (
 /**
  * Is a thunk (can be dispatched), but can also be invoked directly with a "dispatch" function.
  */
-export const fetchWhoAmI = async (
-  dispatch: Dispatch<SetAuthenticatedUserAction>
-): Promise<void> => {
-  try {
-    const data = await getCurrentUser();
-    if (data) {
-      dispatch({
-        type: SET_AUTHENTICATED_USER,
-        username: data
-      });
+export const fetchWhoAmI =
+  (): AppThunk<Promise<void>> =>
+  async (dispatch, getState, sendCommand) => {
+    try {
+      const data = await getCurrentUser();
+      if (data) {
+        dispatch({
+          type: SET_AUTHENTICATED_USER,
+          username: data
+        });
+
+        // the user might have opened a room url before we knew who they are: continue the pending join
+        if (getJoinRoomId(getState())) {
+          joinIfReady({})(dispatch, getState, sendCommand);
+        }
+      }
+    } catch (err) {
+      console.error('Could not fetch authenticated user', err);
     }
-  } catch (err) {
-    console.error('Could not fetch authenticated user', err);
-  }
-};
+  };
