@@ -43,11 +43,15 @@ interface JiraIssue {
   fields: {
     summary: string;
     description?: string | null;
+    // the estimation field is configurable (custom field), its value is only used if it is a number
+    [field: string]: unknown;
   };
 }
 
 class JiraPoinzBot extends PoinzBot<JiraBotOptions> {
   jira: JiraClient;
+  // estimates of imported Jira issues, by id of the "addStory" command. Applied as soon as the "storyAdded" event arrives.
+  private readonly pendingEstimates = new Map<string, number>();
 
   constructor(serverUrl: string, roomId: string, jiraBotOptions: JiraBotOptions) {
     super(serverUrl, roomId, {
@@ -93,7 +97,9 @@ class JiraPoinzBot extends PoinzBot<JiraBotOptions> {
       description: 'Load all Jira issues matching a JQL query as stories',
       args: {jql: {type: 'text', required: true, description: 'The JQL query'}},
       handler: async ({args}) => {
-        const results = await this.jira.searchJira(args.jql);
+        const results = await this.jira.searchJira(args.jql, {
+          fields: ['summary', 'description', this.config.jira.estimationField as string]
+        });
         for (const issue of results.issues as JiraIssue[]) {
           this.createTicketFromJiraIssue(issue);
         }
@@ -104,14 +110,45 @@ class JiraPoinzBot extends PoinzBot<JiraBotOptions> {
   createTicketFromJiraIssue(issue: JiraIssue): void {
     console.log(`Jira issue`, issue);
     const jiraLink = `${this.config.jira.url}/browse/${issue.key}`;
-    this.sendCommand('addStory', {
+    const commandId = this.sendCommand('addStory', {
       title: `${issue.key} - ${issue.fields.summary}`,
       description: `Jira Link: ${jiraLink}\n\n${issue.fields.summary}\n\n${issue.fields.description}`
     });
+
+    const estimate = this.getJiraEstimate(issue);
+    if (estimate !== null) {
+      this.pendingEstimates.set(commandId, estimate);
+    }
+  }
+
+  /**
+   * @returns the estimate of the Jira issue (0 is a valid estimate), or null if the issue has no numeric estimate
+   */
+  private getJiraEstimate(issue: JiraIssue): number | null {
+    const value = issue.fields[this.config.jira.estimationField as string];
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
   }
 
   override async handleEvent(event: AnyPoinzEvent): Promise<void> {
     switch (event.name) {
+      case 'storyAdded': {
+        const estimate = event.correlationId
+          ? this.pendingEstimates.get(event.correlationId)
+          : undefined;
+        if (estimate !== undefined) {
+          this.pendingEstimates.delete(event.correlationId as string);
+          console.log(
+            `Setting imported Jira estimate ${estimate} on story ${event.payload.storyId}`
+          );
+          this.sendCommand('setStoryValue', {storyId: event.payload.storyId, value: estimate});
+        }
+        break;
+      }
+      case 'commandRejected':
+        if (event.correlationId) {
+          this.pendingEstimates.delete(event.correlationId);
+        }
+        break;
       case 'consensusAchieved':
         await this.onConsensusAchieved(event.payload);
         break;
