@@ -191,4 +191,7 @@ async function startBot(): Promise<void> {
   await bot.connect();
 }
 
-startBot().catch(console.error);
+startBot().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

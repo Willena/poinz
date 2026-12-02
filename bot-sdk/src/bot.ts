@@ -15,7 +15,12 @@ import type {
   StoryAddedEventPayload
 } from '@poinz/shared';
 import {CommandArgumentError} from './argParser.js';
-import {CommandRegistry, formatCommandHelp, formatCommandList} from './commandRegistry.js';
+import {
+  CommandRegistry,
+  formatCommandHelp,
+  formatCommandList,
+  toNamespace
+} from './commandRegistry.js';
 import type {ArgSpecs, CommandDefinition, OptionSpecs} from './commandTypes.js';
 
 export interface PoinzBotOptions<C extends object = Record<string, unknown>> {
@@ -41,6 +46,22 @@ export const getStoryId = (story: BotStory): string => ('id' in story ? story.id
 
 type PoinzSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
+const LEAVE_ROOM_TIMEOUT_MS = 2000;
+
+/**
+ * The bot could not join the room, because another user in the room already has the same name.
+ * The name of a bot is the namespace of its commands and must be unique within a room.
+ */
+export class BotNameConflictError extends Error {
+  constructor(
+    readonly botName: string,
+    readonly roomId: string
+  ) {
+    super(`Cannot join room "${roomId}": a user named "${botName}" is already in the room`);
+    this.name = 'BotNameConflictError';
+  }
+}
+
 export class PoinzBot<C extends object = Record<string, unknown>> {
   serverUrl: string;
   roomId: string;
@@ -52,7 +73,8 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
   roomState: BotRoomState | null;
   config: C;
   lastEventTime: Date | null;
-  private readonly commands = new CommandRegistry();
+  private readonly commands: CommandRegistry;
+  private joinCommandId: string | null = null;
 
   constructor(serverUrl: string, roomId: string, options: PoinzBotOptions<C> = {}) {
     this.serverUrl = serverUrl;
@@ -65,13 +87,16 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
     this.roomState = null;
     this.config = options.config || ({} as C);
     this.lastEventTime = null;
+    this.commands = new CommandRegistry(this.username);
 
-    this.registerBuiltInCommands();
+    this.registerHelpCommand();
   }
 
   /**
    * Registers a command that can be triggered by adding a story with the title `/name arguments...`.
    * The arguments are parsed according to the declaration and passed to the handler.
+   *
+   * Every command is also available as `/<botName>.<name>`. Declared aliases are available as they are.
    *
    * @example
    * bot.registerCommand({
@@ -89,17 +114,11 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
     this.commands.register(definition);
   }
 
-  private registerBuiltInCommands(): void {
-    this.registerCommand({
-      name: 'ping',
-      description: 'Check whether the bot is alive',
-      handler: () => 'Pong!'
-    });
-
+  private registerHelpCommand(): void {
     this.registerCommand({
       name: 'help',
-      aliases: ['h'],
-      description: 'List the available commands, or show the details of one command',
+      namespacedOnly: true,
+      description: 'List the commands of this bot, or show the details of one command',
       args: {command: {type: 'string', description: 'Name of a command'}},
       handler: ({args}) => {
         if (!args.command) {
@@ -115,21 +134,37 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
     });
   }
 
+  /**
+   * Connects to the server and joins the room.
+   *
+   * @throws BotNameConflictError if the room already contains another user with the same name
+   */
   async connect(): Promise<JoinedRoomEventPayload> {
     const socket: PoinzSocket = io(this.serverUrl);
     this.socket = socket;
 
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       socket.on('connect', () => {
         console.log(`Joining room at ${this.serverUrl} with id ${this.roomId} as ${this.username}`);
-        this.sendCommand('joinRoom', {username: this.username});
+        this.joinCommandId = this.sendCommand('joinRoom', {username: this.username});
       });
 
       socket.on('event', (event) => {
         console.log(`Received event`, event);
+        const isOwnJoin = event.name === 'joinedRoom' && this.isOwnJoin(event);
+
+        if (event.name === 'joinedRoom' && isOwnJoin && this.hasNameConflict(event)) {
+          const error = new BotNameConflictError(this.username, this.roomId);
+          console.error(error.message);
+          this.userId = event.userId;
+          this.leaveAndDisconnect(socket).catch(console.error);
+          reject(error);
+          return;
+        }
+
         this.baseHandleEvent(event);
 
-        if (event.name === 'joinedRoom') {
+        if (event.name === 'joinedRoom' && isOwnJoin) {
           console.log(`Joined room ${this.roomId}; User user id is ${this.userId}`);
           resolve(event.payload);
         }
@@ -137,7 +172,53 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
     });
   }
 
-  sendCommand<N extends CommandName>(name: N, payload: CommandPayloadMap[N]): void {
+  /**
+   * The server sends "joinedRoom" to all users in the room. It is our own join, if it was caused by our "joinRoom" command.
+   */
+  private isOwnJoin(event: PoinzEvent<'joinedRoom'>): boolean {
+    return this.joinCommandId !== null && event.correlationId === this.joinCommandId;
+  }
+
+  /**
+   * Another connected user, that joined the room before us, has the same name (i.e. the same command namespace)
+   */
+  private hasNameConflict(event: PoinzEvent<'joinedRoom'>): boolean {
+    const {users} = event.payload;
+    const ownIndex = users.findIndex((u) => u.id === event.userId);
+    const namespace = toNamespace(this.username);
+
+    return users.some(
+      (u, index) =>
+        (ownIndex === -1 || index < ownIndex) &&
+        u.id !== event.userId &&
+        !u.disconnected &&
+        u.username !== undefined &&
+        toNamespace(u.username) === namespace
+    );
+  }
+
+  private async leaveAndDisconnect(socket: PoinzSocket): Promise<void> {
+    socket.off('connect');
+    socket.off('event');
+
+    await new Promise<void>((resolve) => {
+      const timeout = setTimeout(resolve, LEAVE_ROOM_TIMEOUT_MS);
+      const leaveCommandId = this.sendCommand('leaveRoom', {});
+      socket.on('event', (event) => {
+        if (event.name === 'leftRoom' && event.correlationId === leaveCommandId) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+    });
+
+    socket.disconnect();
+  }
+
+  /**
+   * @returns the id of the command
+   */
+  sendCommand<N extends CommandName>(name: N, payload: CommandPayloadMap[N]): string {
     if (!this.socket) {
       throw new Error('Cannot send command: not connected. Call connect() first.');
     }
@@ -151,6 +232,7 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
     };
     // Command<N> for a generic N is not assignable to the union AnyCommand, although it is for every concrete N
     this.socket.emit('command', command as AnyCommand);
+    return command.id;
   }
 
   baseHandleEvent(event: AnyPoinzEvent): void {
@@ -163,12 +245,17 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
         console.error(`Command rejected`, event);
         return;
       case 'joinedRoom':
-        this.userId = event.userId;
+        // "joinedRoom" is also sent when other users join: only then we know who we are
+        if (this.isOwnJoin(event)) {
+          this.userId = event.userId;
+        }
         this.user = event.payload.users.find((u) => u.id === this.userId) ?? null;
-        console.log(`Current user is`, this.user);
         this.roomState = event.payload;
-        if (this.joinAsSpectator && this.user && !this.user.excluded) {
-          this.sendCommand('toggleExclude', {userId: this.userId});
+        if (this.isOwnJoin(event)) {
+          console.log(`Current user is`, this.user);
+          if (this.joinAsSpectator && this.user && !this.user.excluded) {
+            this.sendCommand('toggleExclude', {userId: event.userId});
+          }
         }
         // this.ensureConfigTicket();
         break;
@@ -213,6 +300,11 @@ export class PoinzBot<C extends object = Record<string, unknown>> {
     }
 
     const command = story.title.trim().slice(1);
+    if (!this.commands.handles(command)) {
+      // not ours: another bot might handle it
+      return;
+    }
+
     console.log(`Received command ${command} for story ${story.storyId}`);
     this.sendCommand('changeStory', {
       storyId: story.storyId,

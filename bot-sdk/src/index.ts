@@ -1,4 +1,4 @@
-export {PoinzBot, getStoryId} from './bot.js';
+export {PoinzBot, BotNameConflictError, getStoryId} from './bot.js';
 export type {PoinzBotOptions, BotStory, BotRoomState} from './bot.js';
 export {CommandArgumentError} from './argParser.js';
 export type {

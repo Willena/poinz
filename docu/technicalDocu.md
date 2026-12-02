@@ -35,7 +35,9 @@ Then you can open the app at http://localhost:9000/
 #### Bots
 
 `bot-sdk/` (`@poinz/bot-sdk`) is the SDK for building bots: subclass `PoinzBot`, override `handleEvent` and register commands via `registerCommand({name, aliases, args, options, handler})`.
-A command is triggered by a story whose title starts with a slash (e.g. `/loadIssue POINZ-1 POINZ-2`). The SDK parses the arguments (typed positionals, `--option value` / `-o value`, quotes) and passes them to the handler; invalid input is reported back in the story. `/ping` and `/help` are built in.
+A command is triggered by a story whose title starts with a slash (e.g. `/loadIssue POINZ-1 POINZ-2`). The SDK parses the arguments (typed positionals, `--option value` / `-o value`, quotes) and passes them to the handler; invalid input is reported back in the story.
+The SDK has no built-in commands, except `/<botName>.help`. Every registered command is available as `/<command>` and as `/<botName>.<command>` (the bot name is the username, case-sensitive); aliases are available as declared. Bots ignore commands they do not know, as another bot in the room might own them.
+A bot name must be unique within a room: if another connected user with the same name already is in the room, `connect()` fails with a `BotNameConflictError`.
 `jira-bot/` is a bot built on that SDK (loads Jira issues as stories, pushes estimates back to Jira) and is shipped as docker image `poinz-jira-bot`.
 It resolves the SDK via `"@poinz/bot-sdk": "file:../bot-sdk"`, so build the SDK first (`cd bot-sdk && npm run build`) before running `jira-bot` (`npm run start:dev`).
 

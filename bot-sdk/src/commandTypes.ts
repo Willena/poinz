@@ -83,7 +83,10 @@ export interface CommandDefinition<
 > {
   /** Used as `/name` in the story title */
   name: string;
+  /** Additional short names, available as declared (not namespaced) */
   aliases?: string[];
+  /** If true, the command is only available as `<botName>.<name>`, not as `<name>` */
+  namespacedOnly?: boolean;
   description?: string;
   args?: A;
   options?: O;
