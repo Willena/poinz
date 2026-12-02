@@ -4,7 +4,11 @@ import {trackMatrixViewToggled} from '../../services/tracking';
 import {getRoomId} from '../room/roomSelectors';
 import {getActiveStories} from '../stories/storiesSelectors';
 import {SET_AUTHENTICATED_USER} from '../joining/joiningReducer';
-import {getJoinRoomId} from '../joining/joiningSelectors';
+import {
+  getJoinRoomId,
+  getPendingJoinCommandId,
+  hasJoinFailedAuth
+} from '../joining/joiningSelectors';
 import {joinIfReady} from './commandActions';
 import {getCurrentUser} from '../../services/restApi/whoAmIService';
 import {getClientConfig} from '../../services/restApi/configService';
@@ -172,8 +176,7 @@ export const fetchClientConfig = async (
  * Is a thunk (can be dispatched), but can also be invoked directly with a "dispatch" function.
  */
 export const fetchWhoAmI =
-  (): AppThunk<Promise<void>> =>
-  async (dispatch, getState, sendCommand) => {
+  (): AppThunk<Promise<void>> => async (dispatch, getState, sendCommand) => {
     try {
       const data = await getCurrentUser();
       if (data) {
@@ -182,8 +185,11 @@ export const fetchWhoAmI =
           username: data
         });
 
-        // the user might have opened a room url before we knew who they are: continue the pending join
-        if (getJoinRoomId(getState())) {
+        // the user might have opened a room url before we knew who they are: continue the pending join.
+        // If a joinRoom command is already on its way (username was already known from localStorage), do not send a second one:
+        // it would overwrite the pending command id, and the response to our first join would no longer be recognized as "ourJoin".
+        const state = getState();
+        if (getJoinRoomId(state) && !getPendingJoinCommandId(state) && !hasJoinFailedAuth(state)) {
           joinIfReady({})(dispatch, getState, sendCommand);
         }
       }
